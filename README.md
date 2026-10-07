@@ -226,6 +226,7 @@ Links: `?tab=benchmark` and `?tab=docs` open those pages; `?q=<question>` asks a
 | `scripts/export_submission.py` | Hidden-set JSON and CSV: answers, tokens, latency, citations, traces |
 | `scripts/summarize_results.py` | Accuracy, retrieval, grounding, latency, and cost tables |
 | `scripts/reconcile_graph_attributes.py` | Diff or repair live graph attributes against the parser |
+| `scripts/export_event_catalog.py` | Saved event catalog that draws the canvas and docs counts while TigerGraph is offline |
 | `scripts/oracle_check.py` | Independent corpus oracle for the hidden set (no pipeline imports it) |
 | `scripts/build_robustness_sets.py` | Unanswerable and off-template sets, generated from the corpus |
 | `--provider offline` | Mock graph with no network, for CI smoke runs |

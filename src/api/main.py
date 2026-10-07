@@ -34,9 +34,16 @@ from src.api.graph_view import project
 from src.api.limits import QuestionBudget, client_id
 from src.coprocessor import Coprocessor
 from src.credentials import key_report, live_key_count
-from src.graph import GraphClient, connect, create_mock_graph_client, wait_for_graph_ready
+from src.graph import (
+    GraphClient,
+    GraphOffline,
+    connect,
+    create_mock_graph_client,
+    wait_for_graph_ready,
+)
 from src.guardrails import check_query
 from src.ingest import load_all_chunks
+from src.linking import EventCatalog, EventRecord
 from src.llm import make_session
 from src.models import (
     CompareResult,
@@ -58,6 +65,12 @@ from src.pipelines.toolkit import catalog_for
 _MAX_FOCUS = 20
 _coprocessor: Coprocessor = Coprocessor()
 _graph: GraphClient | None = None
+# The canvas and docs counts fall back to this saved catalog while TigerGraph is offline; it is
+# exported from the corpus parser the live graph was reconciled against (export_event_catalog.py).
+_SAVED_CATALOG_PATH = Path(__file__).with_name("event_catalog.json")
+_saved_catalog: EventCatalog | None = None
+# A canvas request gives the graph this long before the saved catalog answers instead.
+_CATALOG_WAIT_S = 20.0
 
 
 def _get_mock_graph() -> GraphClient:
@@ -90,6 +103,8 @@ def get_graph() -> GraphClient:
     try:
         wait_for_graph_ready(os.environ["TG_HOST"], timeout_s=120.0)
         _graph = GraphClient(conn=connect())
+    except GraphOffline:
+        raise
     except Exception as exc:
         raise RuntimeError(
             "TigerGraph client initialization failed; refusing to substitute mock graph data."
@@ -300,12 +315,13 @@ async def health_check(deep: bool = False) -> dict[str, Any]:
     # deep=true also runs a real graph read, which keeps an idle workspace from suspending.
     status: dict[str, Any] = {"status": "ok", "system": "stellium", "version": "0.1.0"}
     if deep:
-        started = time.perf_counter()
-        venues = _get_request_graph().ping()
-        status["graph"] = {
-            "venues": venues,
-            "latency_ms": round((time.perf_counter() - started) * 1000, 1),
-        }
+        # Off the event loop and bounded, so a graph outage never stalls the server itself.
+        try:
+            status["graph"] = await asyncio.wait_for(asyncio.to_thread(_graph_probe), 15.0)
+        except TimeoutError:
+            status["graph"] = {"ok": False, "error": "graph read timed out"}
+        if not status["graph"]["ok"]:
+            status["status"] = "degraded"
     return status
 
 
@@ -370,6 +386,18 @@ async def operator_alerts(request: Request) -> JSONResponse:
         issues.append("daily question cap reached")
     return JSONResponse(
         status_code=503 if issues else 200, content={"ok": not issues, "issues": issues}
+    )
+
+
+@app.exception_handler(GraphOffline)
+async def graph_offline_response(_request: Request, _exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "The TigerGraph workspace is offline, so questions cannot run right now. "
+            "The benchmark and docs pages still work."
+        },
+        headers={"Retry-After": "60"},
     )
 
 
@@ -586,10 +614,30 @@ async def named_metrics(name: str) -> dict[str, Any]:
     return document
 
 
+def _load_saved_catalog() -> EventCatalog:
+    global _saved_catalog
+    if _saved_catalog is None:
+        rows = json.loads(_SAVED_CATALOG_PATH.read_text(encoding="utf-8"))
+        _saved_catalog = EventCatalog(EventRecord(**row) for row in rows)
+    return _saved_catalog
+
+
+async def _event_catalog() -> tuple[EventCatalog, Literal["graph", "saved"]]:
+    # The live catalog when the graph answers; the saved one, named as such, when it does not.
+    try:
+        catalog = await asyncio.wait_for(
+            asyncio.to_thread(lambda: catalog_for(_get_request_graph())), _CATALOG_WAIT_S
+        )
+        return catalog, "graph"
+    except Exception as exc:
+        logger.warning("graph catalog unavailable, using the saved copy: %r", exc)
+        return await asyncio.to_thread(_load_saved_catalog), "saved"
+
+
 @app.get("/api/v1/graph/stats")
 async def graph_stats() -> dict[str, Any]:
     # Live sizes for the docs page, read from the loaded catalog and index, not hard-coded.
-    catalog = catalog_for(_get_request_graph())
+    catalog, source = await _event_catalog()
     series = Counter((r.sport, r.season, r.label) for r in catalog.records if r.year)
     return {
         "events": len(catalog.records),
@@ -599,6 +647,7 @@ async def graph_stats() -> dict[str, Any]:
         # Events with an earlier edition in the corpus: the PRECEDES hops the agent can take.
         "previous_edition_links": sum(count - 1 for count in series.values()),
         **get_coprocessor().stats(),
+        "source": source,
     }
 
 
@@ -625,9 +674,13 @@ async def get_graph_snapshot(
 ) -> SnapshotDTO:
     # The canvas payload, projected from the graph-loaded catalog. `focus` is a comma-separated
     # list of event ids, normally a pipeline's citations, for the investigation view.
-    catalog = catalog_for(_get_request_graph())
+    catalog, source = await _event_catalog()
     event_ids = [part.strip() for part in focus.split(",") if part.strip()][:_MAX_FOCUS]
-    return project(catalog, view, focus=event_ids, sport=sport or None)
+    snapshot = project(catalog, view, focus=event_ids, sport=sport or None)
+    snapshot.source = source
+    if source == "saved":
+        snapshot.disclosure = "TigerGraph is offline; showing the saved copy of the graph, built from the same corpus."
+    return snapshot
 
 
 @app.get("/api/v1/sessions/{session_id}/history")

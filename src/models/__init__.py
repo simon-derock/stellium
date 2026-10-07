@@ -191,3 +191,5 @@ class SnapshotDTO(BaseModel):
     graph_edges: list[GraphEdgeDTO] = Field(default_factory=list)
     findings: list[FindingDTO] = Field(default_factory=list)
     disclosure: str = "Stellium Agentic GraphRAG — TigerGraph Hackathon 2026"
+    # "graph" when drawn from TigerGraph, "saved" when from the saved catalog during an outage.
+    source: Literal["graph", "saved"] = "graph"

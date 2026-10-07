@@ -12,6 +12,7 @@ import src.pipelines.graphrag as graphrag_module
 from src.api.limits import QuestionBudget
 from src.api.main import app
 from src.coprocessor import Coprocessor
+from src.graph import GraphOffline
 from src.linking import EventCatalog, EventRecord
 from src.llm import LLMCallResult, LockedLLMSession
 from src.models import Chunk, PipelineResult
@@ -515,6 +516,48 @@ def test_graph_stats_count_the_loaded_catalog(monkeypatch: pytest.MonkeyPatch) -
     # Men's single sculls 2004 -> 2008 and women's 2004 -> 2008 -> 2012.
     assert stats["previous_edition_links"] == 3
     assert {"chunks", "documents", "bm25_terms"} <= set(stats)
+
+
+def _graph_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse() -> None:
+        raise GraphOffline("The TigerGraph workspace is offline and cannot start right now")
+
+    monkeypatch.setattr(api_main, "get_graph", refuse)
+
+
+def test_canvas_and_docs_counts_fall_back_to_the_saved_catalog_while_offline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _graph_offline(monkeypatch)
+
+    snapshot = client.get("/api/v1/graph/snapshot", params={"view": "venues"}).json()
+    stats = client.get("/api/v1/graph/stats").json()
+
+    assert snapshot["source"] == "saved"
+    assert "offline" in snapshot["disclosure"]
+    assert snapshot["graph_nodes"]
+    assert (stats["source"], stats["events"]) == ("saved", 2210)
+
+
+def test_deep_health_reports_an_offline_graph_without_failing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _graph_offline(monkeypatch)
+
+    resp = client.get("/health", params={"deep": "true"})
+
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "degraded"
+    assert resp.json()["graph"]["ok"] is False
+
+
+def test_questions_answer_503_while_the_graph_is_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    _graph_offline(monkeypatch)
+
+    resp = client.post("/api/v1/query/agentic", json={"query": "Who won the marathon in 2008?"})
+
+    assert resp.status_code == 503
+    assert "offline" in resp.json()["detail"]
 
 
 def test_small_talk_stops_at_the_intent_check_without_running_a_pipeline(
