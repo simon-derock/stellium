@@ -31,6 +31,8 @@ export interface Snapshot {
   graph_nodes: GraphNode[];
   graph_edges: GraphEdge[];
   disclosure: string;
+  // "saved" while TigerGraph is offline and the canvas comes from the saved catalog.
+  source?: "graph" | "saved";
 }
 
 export const LAYER_NAMES: Record<LayerId, string> = {

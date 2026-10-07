@@ -179,7 +179,7 @@ export function App() {
     // Every startup read waits out a host that is still waking, so a cold start fills in late
     // instead of leaving sections empty.
     untilAwake(() => fetchHealth(true))
-      .then(() => setHealth("ok"))
+      .then((h) => setHealth(h.graph?.ok === false ? "down" : "ok"))
       .catch(() => setHealth("down"))
       .finally(() => window.clearTimeout(slow));
     untilAwake(fetchPresets).then(setPresets).catch(() => setPresets([]));
@@ -211,7 +211,7 @@ export function App() {
       .then((next) => {
         if (!live) return;
         setSnapshot(next);
-        setHealth("ok");
+        setHealth(next.source === "saved" ? "down" : "ok");
         if (retry) fetchStats().then(setStats).catch(() => undefined);
       })
       .catch(() => {
@@ -425,7 +425,11 @@ export function App() {
           {(health === "waking" || health === "down") && (
             <span className="inline-flex items-center gap-2">
               <span className="status-dot" data-state={health} />
-              <span className="tag">{health === "waking" ? "Waking the graph" : "Graph unreachable"}</span>
+              <span className="tag">{health === "waking"
+                  ? "Waking the graph"
+                  : snapshot.source === "saved"
+                    ? "Graph offline · saved copy shown"
+                    : "Graph unreachable"}</span>
             </span>
           )}
           <a className="signature" href="https://philipsimonderock.com" target="_blank" rel="noreferrer">

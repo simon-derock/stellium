@@ -78,8 +78,9 @@ export function DocsPage({ stats }: { stats: GraphStats | null }) {
           <Stat label="Previous-edition links" value={stats?.previous_edition_links} />
         </div>
         <p className="mt-4">
-          Counts are live: read from the catalog loaded out of TigerGraph and from the in-memory passage index the API is
-          serving right now.
+          {stats?.source === "saved"
+            ? "TigerGraph is offline right now, so event counts come from the saved copy of the graph, exported from the same corpus parser; passage counts are from the in-memory index the API is serving."
+            : "Counts are live: read from the catalog loaded out of TigerGraph and from the in-memory passage index the API is serving right now."}
         </p>
       </Section>
 
