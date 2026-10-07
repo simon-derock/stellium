@@ -61,6 +61,8 @@ __all__ = [
     "resolve_conflicts_for_facts",
     "resolve_fact_conflict",
     "wait_for_graph_ready",
+    "GraphOffline",
+    "graph_offline",
 ]
 
 # ---------------------------------------------------------------------------
@@ -71,6 +73,26 @@ _GRAPH_NAME = "OlympicsGraph"
 _MAX_MULTIHOP_GRAPH_MATCHES = 20
 
 
+class GraphOffline(RuntimeError):
+    # The workspace refused to start (auto start off, or billing blocked); waiting cannot help.
+    pass
+
+
+# After a refusal, reads fail at once for this long instead of each one polling the workspace.
+_OFFLINE_HOLD_S = float(os.environ.get("STELLIUM_GRAPH_OFFLINE_HOLD_S", "60"))
+_offline_until = 0.0
+
+
+def graph_offline() -> bool:
+    return time.monotonic() < _offline_until
+
+
+def _mark_offline() -> GraphOffline:
+    global _offline_until
+    _offline_until = time.monotonic() + _OFFLINE_HOLD_S
+    return GraphOffline("The TigerGraph workspace is offline and cannot start right now")
+
+
 def wait_for_graph_ready(
     host: str, timeout_s: float = 300.0, poll_interval_s: float = 5.0
 ) -> float:
@@ -78,6 +100,8 @@ def wait_for_graph_ready(
     # resumed; wait for the ping endpoint so the first real query does not fail on that page.
     import requests
 
+    if graph_offline():
+        raise GraphOffline("The TigerGraph workspace is offline and cannot start right now")
     started = time.perf_counter()
     deadline = started + timeout_s
     last_status = "no response"
@@ -86,6 +110,9 @@ def wait_for_graph_ready(
             response = requests.get(f"{host.rstrip('/')}/api/ping", timeout=10)
             if response.status_code == 200:
                 return time.perf_counter() - started
+            # A resuming workspace says "Starting workspace"; one that cannot start says so.
+            if "failed to start workspace" in response.text.casefold():
+                raise _mark_offline()
             last_status = f"HTTP {response.status_code}"
         except requests.RequestException as exc:
             last_status = type(exc).__name__
@@ -565,6 +592,8 @@ class GraphClient:
     def _read[T](self, call: Callable[[tg.TigerGraphConnection], T]) -> T:
         # Reads survive a workspace resume or a stale token: wait for the workspace when it is
         # waking, then reconnect (a restart also drops the session token) and retry once.
+        if graph_offline() and not isinstance(self.conn, MockTigerGraphConnection):
+            raise GraphOffline("The TigerGraph workspace is offline and cannot start right now")
         try:
             return call(self.conn)
         except Exception as exc:

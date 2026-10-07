@@ -332,6 +332,8 @@ def test_wait_for_graph_ready_polls_through_workspace_startup(
     calls: list[str] = []
 
     class _Response:
+        text = "Starting workspace"
+
         def __init__(self, status_code: int) -> None:
             self.status_code = status_code
 
@@ -345,6 +347,41 @@ def test_wait_for_graph_ready_polls_through_workspace_startup(
     wait_for_graph_ready("https://graph.example/", timeout_s=60.0, poll_interval_s=1.0)
 
     assert calls == ["https://graph.example/api/ping"] * 3
+
+
+def test_a_workspace_that_cannot_start_fails_at_once_and_stays_offline_briefly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import requests
+
+    import src.graph as graph_module
+    from src.graph import GraphOffline, graph_offline, wait_for_graph_ready
+
+    monkeypatch.setattr(graph_module, "_offline_until", 0.0)
+    calls: list[str] = []
+
+    class _Refused:
+        status_code = 500
+        text = "<h1>Failed to start workspace</h1><p>Payment validation failed</p>"
+
+    def refused(url: str, timeout: float) -> _Refused:
+        calls.append(url)
+        return _Refused()
+
+    monkeypatch.setattr(requests, "get", refused)
+    monkeypatch.setattr("src.graph.time.sleep", lambda _: pytest.fail("must not poll"))
+
+    with pytest.raises(GraphOffline):
+        wait_for_graph_ready("https://graph.example", timeout_s=180.0)
+    assert graph_offline()
+    # Within the hold, neither the readiness check nor a read touches the network again.
+    with pytest.raises(GraphOffline):
+        wait_for_graph_ready("https://graph.example", timeout_s=180.0)
+    client = graph_module.GraphClient(conn=MagicMock())
+    with pytest.raises(GraphOffline):
+        client.ping()
+    client.conn.getVertexCount.assert_not_called()
+    assert calls == ["https://graph.example/api/ping"]
 
 
 def test_wait_for_graph_ready_fails_closed_after_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
