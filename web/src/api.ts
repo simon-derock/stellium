@@ -132,6 +132,8 @@ export interface OracleSummary {
 }
 
 export interface GraphStats {
+  // "saved" while TigerGraph is offline and the counts come from the saved catalog.
+  source?: "graph" | "saved";
   events: number;
   games: number;
   sports: number;
@@ -199,16 +201,33 @@ export function compare(query: string): Promise<CompareResult> {
   });
 }
 
+// The benchmark documents are also published with the site (scripts/publish-metrics.mjs), so the
+// Benchmark page and the metrics strip render even when the API is down; the API stays the fallback.
+async function published<T>(name: string, fromApi: () => Promise<T>): Promise<T> {
+  try {
+    const response = await fetch(`/metrics/${name}.json`);
+    // A missing file comes back as the app's HTML page, not JSON.
+    if (response.ok && response.headers.get("content-type")?.includes("json")) {
+      return (await response.json()) as T;
+    }
+  } catch {
+    // Fall through to the API.
+  }
+  return fromApi();
+}
+
 export const fetchPresets = () => request<Preset[]>("/api/v1/presets");
-export const fetchMetrics = () => request<Metrics>("/api/v1/metrics");
+export const fetchMetrics = () => published("public", () => request<Metrics>("/api/v1/metrics"));
 export type MetricSet = "paraphrase" | "compositional" | "unanswerable" | "offtemplate";
-export const fetchPublishedSets = () => request<string[]>("/api/v1/metrics/index");
+export const fetchPublishedSets = () =>
+  published("index", () => request<string[]>("/api/v1/metrics/index"));
 export const fetchMetricSet = (name: MetricSet) =>
-  request<Metrics>(`/api/v1/metrics/${name}`);
-export const fetchOracle = () => request<OracleSummary>("/api/v1/metrics/hidden_oracle");
+  published(name, () => request<Metrics>(`/api/v1/metrics/${name}`));
+export const fetchOracle = () =>
+  published("hidden_oracle", () => request<OracleSummary>("/api/v1/metrics/hidden_oracle"));
 export const fetchStats = () => request<GraphStats>("/api/v1/graph/stats");
 export const fetchHealth = (deep = false) =>
-  request<{ status: string; graph?: unknown }>(`/health${deep ? "?deep=true" : ""}`);
+  request<{ status: string; graph?: { ok?: boolean } }>(`/health${deep ? "?deep=true" : ""}`);
 
 export interface KeyRow {
   tier: number;
