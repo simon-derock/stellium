@@ -1,0 +1,10 @@
+# Films directed by the given people, with budget and gross ranges as stated in the corpus.
+CREATE OR REPLACE QUERY films_of(SET<STRING> person_ids) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING person_id, STRING director, STRING film_id> DirectedRow;
+  ListAccum<DirectedRow> @@directed;
+  people = to_vertex_set(person_ids, "Person");
+  films = SELECT f FROM people:p -(DIRECTED>)- Film:f
+          ACCUM @@directed += DirectedRow(p.person_id, p.name, f.film_id);
+  PRINT films AS films;
+  PRINT @@directed AS directed;
+}

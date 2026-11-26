@@ -1,0 +1,8 @@
+# Every Games edition the corpus has an event for, so "the Games after 2024" is answered from the
+# graph rather than from the model's memory of the Olympic calendar.
+CREATE OR REPLACE QUERY games_list() FOR GRAPH StelliumR2 SYNTAX v2 {
+  SumAccum<INT> @events;
+  games = {Games.*};
+  games = SELECT g FROM games:g -(reverse_AT_GAMES>)- Event:e ACCUM g.@events += 1;
+  PRINT games AS games;
+}

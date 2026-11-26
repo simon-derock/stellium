@@ -1,0 +1,18 @@
+# An athlete's individual medals and LA 2028 result rows, from the athlete vertex outwards.
+CREATE OR REPLACE QUERY athlete_record(SET<STRING> athlete_ids) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING athlete_id, STRING athlete, STRING event_id, STRING colour, INT slot, STRING noc> WonRow;
+  TYPEDEF TUPLE<STRING athlete_id, STRING event_id, INT place, STRING status, STRING noc, STRING mark> ResultTuple;
+  ListAccum<WonRow> @@medals;
+  ListAccum<ResultTuple> @@results;
+  SumAccum<STRING> @series_id;
+  people = to_vertex_set(athlete_ids, "Athlete");
+  won = SELECT e FROM people:a -(WON>:w)- Event:e
+        ACCUM @@medals += WonRow(a.athlete_id, a.name, e.event_id, w.colour, w.slot, w.noc);
+  entered = SELECT e FROM people:a -(ACHIEVED>)- ResultRow:r -(reverse_HAS_RESULT>)- Event:e
+            ACCUM @@results += ResultTuple(a.athlete_id, e.event_id, r.place, r.status, r.noc, r.mark);
+  events = won UNION entered;
+  events = SELECT e FROM events:e -(IN_SERIES>)- EventSeries:s ACCUM e.@series_id = s.series_id;
+  PRINT events AS events;
+  PRINT @@medals AS medals;
+  PRINT @@results AS results;
+}

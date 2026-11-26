@@ -1,0 +1,27 @@
+# Name resolution: athletes, people, films, venues and sources whose folded name contains the
+# needle (the caller folds it the way the loader folded ids). Capped at k per type.
+CREATE OR REPLACE QUERY lookup(STRING needle, INT k = 25) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING kind, STRING id, STRING name, STRING doc_id> Candidate;
+  HeapAccum<Candidate>(k, id ASC) @@athletes;
+  HeapAccum<Candidate>(k, id ASC) @@people;
+  HeapAccum<Candidate>(k, id ASC) @@films;
+  HeapAccum<Candidate>(k, id ASC) @@venues;
+  HeapAccum<Candidate>(k, id ASC) @@sources;
+  STRING pattern = "%" + needle + "%";
+  athletes = {Athlete.*};
+  athletes = SELECT a FROM athletes:a WHERE a.athlete_id LIKE pattern
+             ACCUM @@athletes += Candidate("Athlete", a.athlete_id, a.name, "");
+  people = {Person.*};
+  people = SELECT p FROM people:p WHERE p.person_id LIKE pattern
+           ACCUM @@people += Candidate("Person", p.person_id, p.name, p.doc_id);
+  films = {Film.*};
+  films = SELECT f FROM films:f WHERE lower(f.title) LIKE pattern
+          ACCUM @@films += Candidate("Film", f.film_id, f.title, f.film_id);
+  venues = {Venue.*};
+  venues = SELECT v FROM venues:v WHERE v.venue_id LIKE pattern
+           ACCUM @@venues += Candidate("Venue", v.venue_id, v.name, "");
+  sources = {Source.*};
+  sources = SELECT s FROM sources:s WHERE s.source_id LIKE pattern
+            ACCUM @@sources += Candidate("Source", s.source_id, s.name, "");
+  PRINT @@athletes AS athletes, @@people AS people, @@films AS films, @@venues AS venues, @@sources AS sources;
+}

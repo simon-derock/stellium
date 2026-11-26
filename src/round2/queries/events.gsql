@@ -1,0 +1,13 @@
+# Olympic events matching any combination of sport, year, season and gender ("" or -1 = any),
+# with every attribute and the series each belongs to. Name matching happens on these rows.
+CREATE OR REPLACE QUERY events(STRING sport = "", INT yr = -1, STRING season = "", STRING gender = "") FOR GRAPH StelliumR2 SYNTAX v2 {
+  SumAccum<STRING> @series_id;
+  candidates = {Event.*};
+  hits = SELECT e FROM candidates:e
+         WHERE (sport == "" OR lower(e.sport) == lower(sport))
+           AND (yr < 0 OR e.year == yr)
+           AND (season == "" OR lower(e.season) == lower(season))
+           AND (gender == "" OR e.gender == gender);
+  hits = SELECT e FROM hits:e -(IN_SERIES>)- EventSeries:s ACCUM e.@series_id = s.series_id;
+  PRINT hits AS events;
+}

@@ -1,0 +1,23 @@
+# Everything one or more event articles say: attributes, medals, result rows and the titled
+# sections of the article text, which "why" questions are answered from.
+CREATE OR REPLACE QUERY event_detail(SET<STRING> event_ids) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING event_id, STRING colour, INT slot, STRING noc, STRING holder, BOOL team> MedalRow;
+  TYPEDEF TUPLE<STRING event_id, INT place, STRING status, STRING athlete, STRING noc, STRING mark> ResultTuple;
+  TYPEDEF TUPLE<STRING doc_id, INT position, STRING heading, STRING body> SectionRow;
+  ListAccum<MedalRow> @@medals;
+  ListAccum<ResultTuple> @@results;
+  ListAccum<SectionRow> @@sections;
+  SumAccum<STRING> @series_id;
+  hits = to_vertex_set(event_ids, "Event");
+  hits = SELECT e FROM hits:e -(IN_SERIES>)- EventSeries:s ACCUM e.@series_id = s.series_id;
+  nations = SELECT n FROM hits:e -(reverse_MEDAL_FOR>:m)- Noc:n
+            ACCUM @@medals += MedalRow(e.event_id, m.colour, m.slot, n.code, m.holder, m.team);
+  rows = SELECT r FROM hits:e -(HAS_RESULT>)- ResultRow:r
+         ACCUM @@results += ResultTuple(e.event_id, r.place, r.status, r.athlete, r.noc, r.mark);
+  texts = SELECT s FROM hits:e -(DESCRIBED_IN>)- Document:d -(HAS_SECTION>)- Section:s
+          ACCUM @@sections += SectionRow(d.doc_id, s.position, s.heading, s.body);
+  PRINT hits AS events;
+  PRINT @@medals AS medals;
+  PRINT @@results AS results;
+  PRINT @@sections AS sections;
+}

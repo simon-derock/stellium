@@ -1,0 +1,13 @@
+# Indirect evidence: article sections anywhere in the corpus whose text mentions the needle
+# (case-insensitive), with the document they belong to. Capped at k sections; the tool ranks them.
+CREATE OR REPLACE QUERY passages(STRING needle, INT k = 40) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING doc_id, STRING title, STRING kind, INT position, STRING heading, STRING body> Passage;
+  HeapAccum<Passage>(k, doc_id ASC, position ASC) @@passages;
+  STRING pattern = "%" + lower(needle) + "%";
+  sections = {Section.*};
+  hits = SELECT s FROM sections:s WHERE lower(s.body) LIKE pattern OR lower(s.heading) LIKE pattern;
+  owners = SELECT d FROM hits:s -(reverse_HAS_SECTION>)- Document:d
+           ACCUM @@passages += Passage(d.doc_id, d.title, d.kind, s.position, s.heading, s.body);
+  PRINT hits.size() AS matches;
+  PRINT @@passages AS passages;
+}

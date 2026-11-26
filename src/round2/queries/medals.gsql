@@ -1,0 +1,18 @@
+# Every medal in the matching events, credited to a nation, with the event it came from. Nation
+# tallies, distinct winners and repeat champions are all computed from these rows.
+CREATE OR REPLACE QUERY medals(STRING sport = "", INT yr = -1, STRING season = "", STRING gender = "") FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING event_id, STRING colour, INT slot, STRING noc, STRING holder, BOOL team> MedalRow;
+  ListAccum<MedalRow> @@medals;
+  SumAccum<STRING> @series_id;
+  candidates = {Event.*};
+  hits = SELECT e FROM candidates:e
+         WHERE (sport == "" OR lower(e.sport) == lower(sport))
+           AND (yr < 0 OR e.year == yr)
+           AND (season == "" OR lower(e.season) == lower(season))
+           AND (gender == "" OR e.gender == gender);
+  hits = SELECT e FROM hits:e -(IN_SERIES>)- EventSeries:s ACCUM e.@series_id = s.series_id;
+  nations = SELECT n FROM hits:e -(reverse_MEDAL_FOR>:m)- Noc:n
+            ACCUM @@medals += MedalRow(e.event_id, m.colour, m.slot, n.code, m.holder, m.team);
+  PRINT hits AS events;
+  PRINT @@medals AS medals;
+}
