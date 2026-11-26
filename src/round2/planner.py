@@ -50,13 +50,18 @@ Arguments:
   [predecessor, predecessor]).
 - focus: a few words saying what is asked (cause, venue change, confirmed result).
 - mention: a name or term to search for in article text (a person, a film).
-- as_of: YYYY-MM-DD (and HH:MM if given) when the question asks what was true at a time.
+- as_of: YYYY-MM-DD (and HH:MM if given) only when the question asks what was true at or by a
+  point in time ("as of July 2", "at that time"). A date that only identifies a record ("a blog
+  published on July 24", "the July 27 entry") is not as_of: put it in focus instead. Dates
+  about LA 2028 without a year are in 2028.
 
 Tools:
 {tools}
 
-Use athlete_medals for "which events did ATHLETE win" (colour gold, year if given). For
-search_text always set mention to the most distinctive name or phrase to look for.
+Use athlete_medals for "which events did ATHLETE win" (colour gold, year if given); for several
+athletes put all names in athlete separated by ";". Use event_winners with colour bronze (or
+silver) for who took that medal in one event. For search_text set mention to a literal name or
+word likely to appear in the text ("newsletter", "operations log"), not a paraphrase.
 Use source_records for LA 2028 questions about scoreboards, juries, schedules, registrations,
 bulletins, news posts, blogs or what is confirmed, provisional or claimed. Use explain_event for
 "why" or "how" questions answered by an event article's text, with mention set to a person the
