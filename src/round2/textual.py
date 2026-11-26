@@ -1,0 +1,427 @@
+# Text tools: questions whose answer is in article prose or in the LA 2028 source records. The
+# graph gathers the evidence (an event's own sections, passages elsewhere that mention a name,
+# the records linked to an event); one LLM call writes the answer from that evidence alone; a
+# validator then keeps only citations that were in the evidence and rejects answers whose
+# numbers appear nowhere in it.
+from __future__ import annotations
+
+import re
+import time
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from rank_bm25 import BM25Okapi
+
+from src.round2.plan import Args
+from src.round2.text import fold
+from src.round2.tools import (
+    ANSWERED,
+    NOT_IN_CORPUS,
+    PARTIAL,
+    EventRow,
+    Outcome,
+    _events,
+    _matching_events,
+    _resolve_name,
+    event_rows,
+    medal_rows,
+    nothing,
+)
+from src.round2.trace import Tracer
+
+# About four characters per token; the composer's evidence stays inside this budget.
+_EVIDENCE_CHARS = 7_000
+_MAX_PASSAGES = 8
+_WORD = re.compile(r"[a-z0-9]+")
+_NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
+_STOP = frozenset(
+    "a an the of in on at to for and or was were is are did does do why how what who which "
+    "when where with by from that this it its as be been his her their according corpus".split()
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Evidence:
+    doc_id: str
+    label: str
+    text: str
+    # The document kind (event, film, record, ...) when the evidence came from a text search.
+    kind: str = ""
+
+    def render(self) -> str:
+        return f"[{self.doc_id}] {self.label}\n{self.text}"
+
+
+def terms_of(*texts: str | None) -> list[str]:
+    words: list[str] = []
+    for text in texts:
+        words += [word for word in _WORD.findall(fold(text or "")) if word not in _STOP]
+    return words
+
+
+def rank(evidence: Sequence[Evidence], terms: Sequence[str], keep: int) -> list[Evidence]:
+    # BM25 over the gathered passages only; the corpus-wide narrowing was done by the graph.
+    if len(evidence) <= 1 or not terms:
+        return list(evidence)[:keep]
+    corpus = [_WORD.findall(fold(f"{item.label} {item.text}")) or ["_"] for item in evidence]
+    scores = BM25Okapi(corpus).get_scores(list(terms))
+    order = sorted(range(len(evidence)), key=lambda index: (-scores[index], index))
+    return [evidence[index] for index in order[:keep]]
+
+
+def within_budget(evidence: Iterable[Evidence], limit: int = _EVIDENCE_CHARS) -> list[Evidence]:
+    kept: list[Evidence] = []
+    used = 0
+    for item in evidence:
+        size = len(item.render())
+        if kept and used + size > limit:
+            break
+        kept.append(item)
+        used += size
+    return kept
+
+
+_COMPOSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "status": {"type": "string", "enum": [ANSWERED, PARTIAL, NOT_IN_CORPUS]},
+        "answer": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "citations": {"type": "array", "items": {"type": "string"}},
+        "explanation": {"type": "string"},
+    },
+    "required": ["status", "answer", "citations", "explanation"],
+}
+
+_RULES = """Answer the question from the evidence below and nothing else. Your own knowledge of
+the real world does not count: if the evidence does not state it, it is not known.
+
+Return JSON:
+- status: "answered" when the evidence answers everything asked; "partial" when it answers part
+  of what is asked and the rest is not established; "not_in_corpus" when the evidence does not
+  establish what is asked. When the question asks for a specific value (a number, a duration, a
+  name, a time) that the evidence does not establish, the status is not_in_corpus even if you
+  can say why it is unknown; put that reason in explanation. A yes/no or why question that the
+  evidence lets you reason about is answered.
+- answer: one or two short sentences with the facts asked for, names and numbers exactly as the
+  evidence gives them; say clearly what is missing when partial. null when not_in_corpus.
+- citations: the [ids] of every evidence item your answer relies on or discusses (including
+  each record you compare or dismiss), and no others.
+- explanation: one sentence on which evidence decided it.
+"""
+
+_SOURCE_RULES = """The evidence includes LA 2028 source records: each shows its issuer, how final
+it says it is, an authority score, when it was published and, when known, the time its data
+describes and when a decision took effect (local time and UTC).
+- Trust the most authoritative record: a signed, certified or binding decision outranks a
+  provisional display, a draft, a projection, an unverified personal account or a copy.
+- A later publication does not supersede an earlier official decision when it repeats older or
+  provisional data; say what it repeats.
+- When the question asks what was true at a time, use only what was issued by then.
+- An unverified claim stays a claim: report it as claimed, by whom, never as fact.
+- The absence of a record is not evidence that something did not happen.
+- The event article states the final outcome; records explain how it came about.
+- Give times as the records state them, with their zone, and say which kind of time it is
+  (effective, published, scheduled, as displayed).
+"""
+
+
+def _numbers(text: str) -> set[str]:
+    return {match.replace(",", "") for match in _NUMBER.findall(text)}
+
+
+def ground(
+    answer: str | None, evidence: Sequence[Evidence], question: str = ""
+) -> tuple[bool, list[str]]:
+    # (any number grounded or none stated, numbers that appear in neither evidence nor question)
+    if not answer:
+        return True, []
+    stated = _numbers(answer)
+    if not stated:
+        return True, []
+    haystack = " ".join(item.text + " " + item.label for item in evidence) + " " + question
+    present = _numbers(haystack) | {
+        part for number in _numbers(haystack) for part in re.split(r"[.:]", number)
+    }
+    missing = sorted(number for number in stated if number not in present)
+    return len(missing) < len(stated), missing
+
+
+def _supporting(answer: str, evidence: Sequence[Evidence]) -> list[str]:
+    # When the model cites nothing valid, cite the items sharing the answer's names and numbers.
+    words = {word for word in _WORD.findall(fold(answer)) if len(word) > 3 and word not in _STOP}
+    scored = [(len(words & set(_WORD.findall(fold(item.text)))), item.doc_id) for item in evidence]
+    best = max((score for score, _ in scored), default=0)
+    return sorted({doc_id for score, doc_id in scored if score == best and best > 0})
+
+
+def compose(
+    tracer: Tracer,
+    question: str,
+    evidence: Sequence[Evidence],
+    *,
+    model: str,
+    sources: bool,
+    gathered: str,
+) -> Outcome:
+    if not evidence:
+        return nothing(f"{gathered} The graph returned no evidence for this question.")
+    rules = _RULES + (_SOURCE_RULES if sources else "")
+    body = "\n\n".join(item.render() for item in evidence)
+    result = tracer.llm(
+        "llm_answer",
+        [
+            {"role": "system", "content": rules},
+            {"role": "user", "content": f"Evidence:\n{body}\n\nQuestion: {question}"},
+        ],
+        model=model,
+        schema=_COMPOSE_SCHEMA,
+        max_tokens=400,
+    )
+    started = time.perf_counter()
+    data = result.data if isinstance(result.data, Mapping) else {}
+    status = (
+        data.get("status")
+        if data.get("status") in (ANSWERED, PARTIAL, NOT_IN_CORPUS)
+        else NOT_IN_CORPUS
+    )
+    answer = data.get("answer") if isinstance(data.get("answer"), str) else None
+    known = {item.doc_id for item in evidence}
+    cited = [doc for doc in data.get("citations") or [] if isinstance(doc, str) and doc in known]
+    note = str(data.get("explanation") or "").strip()
+    grounded, missing = ground(answer, evidence, question)
+    checks = "validated"
+    if status != NOT_IN_CORPUS and (answer is None or not grounded):
+        # A value the evidence never states is treated as invented, whatever the model says.
+        checks = f"rejected: {', '.join(missing) or 'empty answer'} not in evidence"
+        status, answer = NOT_IN_CORPUS, None
+    if status == NOT_IN_CORPUS:
+        answer = None
+    elif not cited and answer:
+        cited = _supporting(answer, evidence)
+    tracer.local("validate", started, checks)
+    explanation = f"{gathered} {note}".strip()
+    if checks != "validated":
+        explanation += f" The draft answer was {checks}."
+    # A not_in_corpus answer keeps the documents that show the gap (they are its evidence).
+    return Outcome(str(status), answer, tuple(sorted(set(cited))), explanation)
+
+
+def _section_evidence(
+    events: Mapping[str, EventRow], sections: Iterable[Mapping[str, Any]]
+) -> list[Evidence]:
+    out = []
+    for row in sorted(sections, key=lambda row: (str(row["doc_id"]), int(row["position"]))):
+        event = events.get(str(row["doc_id"]))
+        title = (
+            f"{event.sport} {event.year} {event.season} – {event.name}" if event else row["doc_id"]
+        )
+        heading = str(row["heading"]) or "Introduction"
+        text = str(row["body"]).strip()
+        if text:
+            out.append(Evidence(str(row["doc_id"]), f"{title} – {heading}", text))
+    return out
+
+
+def _facts_evidence(
+    events: Mapping[str, EventRow],
+    medals: Iterable[Mapping[str, Any]],
+    results: Iterable[Mapping[str, Any]],
+) -> list[Evidence]:
+    rows = medal_rows(medals)
+    out = []
+    for event_id, event in sorted(events.items()):
+        podium = "; ".join(
+            f"{row.colour} {row.holder} ({row.noc})" for row in rows if row.event_id == event_id
+        )
+        table = "; ".join(
+            f"{row['place'] if int(row['place']) > 0 else row['status']} {row['athlete']} "
+            f"({row['noc']}) {row['mark']}".strip()
+            for row in sorted(results, key=lambda row: (int(row["place"]) < 0, int(row["place"])))
+            if str(row["event_id"]) == event_id
+        )
+        facts = [
+            f"medals: {podium}" if podium else "",
+            f"competitors {event.competitors}" if event.competitors >= 0 else "",
+            f"nations {event.nations}" if event.nations >= 0 else "",
+            f"venue {event.venue}" if event.venue else "",
+            f"dates {event.dates}" if event.dates else "",
+            "; ".join(event.unawarded),
+            f"results: {table}" if table else "",
+        ]
+        text = ". ".join(fact for fact in facts if fact)
+        if text:
+            label = f"{event.sport} {event.year} {event.season} – {event.name} – infobox"
+            out.append(Evidence(event_id, label, text))
+    return out
+
+
+def _passages(tracer: Tracer, needle: str) -> list[Evidence]:
+    printed = tracer.graph("passages", "passages", {"needle": needle, "k": 40})
+    return [
+        Evidence(
+            str(row["doc_id"]),
+            f"{row['title']} – {row['heading'] or 'Introduction'}",
+            str(row["body"]).strip(),
+            str(row["kind"]),
+        )
+        for row in printed[1]["passages"]
+        if str(row["body"]).strip()
+    ]
+
+
+def _needles(mention: str) -> list[str]:
+    # The full phrase first, then its most distinctive word ("Aleksandr Romankov" may be written
+    # "Alexander Romankov" elsewhere).
+    folded = fold(mention)
+    words = sorted((word for word in folded.split() if len(word) > 3), key=len, reverse=True)
+    return [folded] + ([words[0]] if words and words[0] != folded else [])
+
+
+def _mentions(tracer: Tracer, mention: str) -> list[Evidence]:
+    for needle in _needles(mention):
+        found = _passages(tracer, needle)
+        if found:
+            return found
+    return []
+
+
+def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
+    evidence: list[Evidence] = []
+    gathered = []
+    editions = _matching_events(_events(tracer, args), args, tracer) if args.event else []
+    if args.year is not None:
+        editions = [row for row in editions if row.year == args.year]
+    if editions:
+        printed = tracer.graph(
+            "event_detail", "event_detail", {"event_ids": [row.event_id for row in editions]}
+        )
+        events = {row.event_id: row for row in event_rows(printed[0]["events"])}
+        evidence += _facts_evidence(events, printed[1]["medals"], printed[2]["results"])
+        evidence += _section_evidence(events, printed[3]["sections"])
+        gathered.append(f"read the {editions[0].name} article from TigerGraph")
+    if args.mention:
+        found = [item for item in _mentions(tracer, args.mention) if item not in evidence]
+        evidence += found
+        gathered.append(f"found {len(found)} passages mentioning {args.mention}")
+    terms = terms_of(question, args.focus, args.mention)
+    chosen = within_budget(rank(evidence, terms, _MAX_PASSAGES))
+    summary = ("Graph search: " + "; ".join(gathered) + ".") if gathered else ""
+    return compose(tracer, question, chosen, model=model, sources=False, gathered=summary)
+
+
+def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
+    mention = args.mention or args.film or args.athlete or args.person or args.event or args.focus
+    if not mention:
+        return nothing("Nothing to search for was named.")
+    found = _mentions(tracer, mention)
+    records = sorted({item.doc_id for item in found if item.kind == "record"})
+    if records:
+        # Text hits on LA 2028 source records: follow their ABOUT edges to the whole evidence
+        # pack of the events they concern, so the answer can weigh every source.
+        return _weigh_sources(
+            tracer,
+            question,
+            model,
+            {"event_ids": [], "athlete_ids": [], "record_ids": records},
+            subject=f"{len(records)} records mentioning {mention}",
+            as_of=args.as_of,
+        )
+    chosen = within_budget(rank(found, terms_of(question, args.focus), _MAX_PASSAGES))
+    summary = f"Graph search: {len(found)} passages anywhere in the corpus mention {mention}."
+    return compose(tracer, question, chosen, model=model, sources=False, gathered=summary)
+
+
+def as_of_limit(as_of: str | None) -> str | None:
+    # A cut-off in the records' own local time: "2028-07-02" means the end of that day.
+    if not as_of:
+        return None
+    text = as_of.strip().replace("T", " ")
+    try:
+        return datetime.strptime(text[:16], "%Y-%m-%d %H:%M").strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        pass
+    try:
+        return datetime.strptime(text[:10], "%Y-%m-%d").strftime("%Y-%m-%d") + " 23:59"
+    except ValueError:
+        return None
+
+
+def _record_evidence(records: Iterable[Mapping[str, Any]]) -> list[tuple[str, Evidence]]:
+    out = []
+    for vertex in records:
+        attrs = vertex["attributes"]
+        published_utc = str(attrs["published_utc"])[:16]
+        reading = (
+            f"issuer {attrs['issuer_kind']}, {attrs['finality']}, authority {attrs['authority']}"
+        )
+        times = [f"published {attrs['published_local']} {attrs['zone']} = {published_utc} UTC"]
+        if attrs["data_as_of_utc"]:
+            times.append(f"data as of {attrs['data_as_of_utc']} UTC")
+        if attrs["effective_utc"]:
+            times.append(f"effective {attrs['effective_utc']} UTC")
+        via = sorted(attrs.get("@via") or [])
+        linked = f"linked via {', '.join(via)}" if via else ""
+        label = " | ".join(
+            part
+            for part in (
+                f"SOURCE RECORD: {attrs['title']}",
+                f"source: {attrs.get('@source', '')}",
+                reading,
+                "; ".join(times),
+                linked,
+            )
+            if part
+        )
+        local = str(attrs["published_local"])
+        out.append((local, Evidence(str(vertex["v_id"]), label, str(attrs["body"]))))
+    return out
+
+
+def source_records(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
+    editions = _matching_events(_events(tracer, args), args, tracer) if args.event else []
+    if args.year is None:
+        # Source records exist for the synthetic (LA 2028) editions; prefer those.
+        editions = [row for row in editions if row.synthetic] or editions[-1:]
+    athletes = _resolve_name(tracer, args.athlete, "Athlete") if args.athlete else []
+    if not editions and not athletes:
+        return search_text(tracer, args, question, model)
+    subject = editions[0].name if editions else str(athletes[0]["name"])
+    params = {
+        "event_ids": [row.event_id for row in editions],
+        "athlete_ids": [str(row["id"]) for row in athletes],
+        "record_ids": [],
+    }
+    return _weigh_sources(tracer, question, model, params, subject=subject, as_of=args.as_of)
+
+
+def _weigh_sources(
+    tracer: Tracer,
+    question: str,
+    model: str,
+    params: Mapping[str, Any],
+    *,
+    subject: str,
+    as_of: str | None,
+) -> Outcome:
+    printed = tracer.graph("evidence_pack", "evidence_pack", params)
+    events = {row.event_id: row for row in event_rows(printed[0]["events"])}
+    evidence = _facts_evidence(events, printed[1]["medals"], printed[2]["results"])
+    evidence += _section_evidence(events, printed[3]["sections"])
+    records = _record_evidence(printed[4]["records"])
+    limit = as_of_limit(as_of)
+    dropped = 0
+    if limit:
+        dropped = sum(published > limit for published, _ in records)
+        records = [(published, item) for published, item in records if published <= limit]
+    records.sort(key=lambda pair: pair[0])
+    evidence += [item for _, item in records]
+    summary = (
+        f"Graph evidence pack for {subject}: {len(events)} event article(s) and {len(records)} "
+        f"linked source records"
+        + (f" ({dropped} published after {as_of} left out)" if dropped else "")
+        + "."
+    )
+    chosen = within_budget(evidence, _EVIDENCE_CHARS + 3_000)
+    return compose(tracer, question, chosen, model=model, sources=True, gathered=summary)
