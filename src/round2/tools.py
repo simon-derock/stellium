@@ -52,6 +52,7 @@ class EventRow:
     venue: str
     dates: str
     unawarded: tuple[str, ...]
+    synthetic: bool = False
 
     def number(self, attribute: str) -> int | None:
         value = self.competitors if attribute == "competitors" else self.nations
@@ -86,6 +87,7 @@ def event_rows(printed: Iterable[Mapping[str, Any]]) -> list[EventRow]:
                 venue=attrs["venue"],
                 dates=attrs["dates"],
                 unawarded=tuple(attrs.get("unawarded") or ()),
+                synthetic=bool(attrs.get("synthetic", False)),
             )
         )
     return sorted(rows, key=lambda row: (row.year, row.name, row.event_id))
@@ -143,6 +145,9 @@ def _scope(args: Args) -> str:
 def _matching_events(events: Sequence[EventRow], args: Args, tracer: Tracer) -> list[EventRow]:
     started = time.perf_counter()
     query = args.event or ""
+    if not query:
+        tracer.local("match_event", started, "no event named")
+        return []
     hits = best_matches(query, [(row.event_id, row.name) for row in events], args.gender)
     by_id = {row.event_id: row for row in events}
     # One edition per year: duplicates of a year keep the first document in id order.
@@ -391,18 +396,22 @@ def _lookup(tracer: Tracer, needle: str, kind: str) -> list[Mapping[str, Any]]:
 
 def _resolve_name(tracer: Tracer, name: str, kind: str) -> list[Mapping[str, Any]]:
     # Exact folded name first; otherwise every word of the name must appear in the candidate
-    # (so "Gu Xinyi" finds "Xinyi Gu", but a surname alone never picks one of two Tollivers).
+    # ("Gu Xinyi" finds "Xinyi Gu"). A lone surname resolves only when exactly one candidate
+    # carries it, so "Tolliver" never picks one of two Tollivers.
     wanted = fold(name)
     candidates = _lookup(tracer, name, kind)
     exact = [row for row in candidates if fold(str(row["name"])) == wanted]
     if exact:
         return exact
     words = wanted.split()
-    if len(words) < 2:
+    if not words:
         return []
     longest = max(words, key=len)
-    pool = candidates or _lookup(tracer, longest, kind)
-    return [row for row in pool if set(words) <= set(fold(str(row["name"])).split())]
+    pool = candidates or (_lookup(tracer, longest, kind) if len(words) > 1 else [])
+    matches = [row for row in pool if set(words) <= set(fold(str(row["name"])).split())]
+    if len(words) == 1 and len(matches) != 1:
+        return []
+    return matches
 
 
 def athlete_medals(tracer: Tracer, args: Args) -> Outcome:
