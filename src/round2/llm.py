@@ -1,0 +1,190 @@
+# Cohere chat for Round 2: one synchronous call per planner, composer or extraction step, with
+# JSON-schema output, temperature 0 and a fixed seed so a rerun asks the model the same way.
+# Keys come from the shared tiered pool (COHERE_KEY_TIERS); a throttled key hands the request
+# to the next one, a spent or rejected key is parked for the rest of the process.
+from __future__ import annotations
+
+import json
+import os
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from src.credentials import (
+    available_cohere_keys,
+    cohere_keys,
+    is_monthly_cap,
+    live_key_count,
+    park_exhausted_key,
+    record_key_call,
+    rest_key,
+)
+
+CHAT_URL = "https://api.cohere.com/v2/chat"
+DEFAULT_MODEL = "command-a-03-2025"
+SEED = 2028
+# USD per million tokens (input, output), from Cohere's published price list.
+PRICES: Mapping[str, tuple[float, float]] = {
+    "command-a-03-2025": (2.50, 10.00),
+    "command-r-plus-08-2024": (2.50, 10.00),
+    "command-r-08-2024": (0.15, 0.60),
+    "command-r7b-12-2024": (0.0375, 0.15),
+}
+_RETRY_ELSEWHERE = frozenset({429, 500, 502, 503, 504})
+_MAX_ATTEMPTS = 12
+
+
+class LlmError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class LlmResult:
+    text: str
+    data: Any
+    input_tokens: int
+    output_tokens: int
+    ms: int
+    model: str
+    key_alias: str
+
+    @property
+    def cost_usd(self) -> float:
+        return cost_usd(self.model, self.input_tokens, self.output_tokens)
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    price_in, price_out = PRICES.get(model, PRICES[DEFAULT_MODEL])
+    return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
+
+
+def model_from_env(env: Mapping[str, str], role: str) -> str:
+    # STELLIUM_R2_MODEL_<ROLE> overrides one role, STELLIUM_R2_MODEL all of them.
+    return (
+        env.get(f"STELLIUM_R2_MODEL_{role.upper()}")
+        or env.get("STELLIUM_R2_MODEL")
+        or DEFAULT_MODEL
+    )
+
+
+def _text_of(body: Mapping[str, Any]) -> str:
+    content = body.get("message", {}).get("content", [])
+    return "".join(
+        str(part.get("text", ""))
+        for part in content
+        if isinstance(part, Mapping) and part.get("type") == "text"
+    )
+
+
+def _tokens(body: Mapping[str, Any]) -> tuple[int, int]:
+    # Billed units are what Cohere charges for and what we report.
+    usage = body.get("usage", {})
+    billed = usage.get("billed_units", {}) or {}
+    raw = usage.get("tokens", {}) or {}
+    return (
+        int(billed.get("input_tokens") or raw.get("input_tokens") or 0),
+        int(billed.get("output_tokens") or raw.get("output_tokens") or 0),
+    )
+
+
+class CohereChat:
+    def __init__(
+        self,
+        *,
+        transport: httpx.BaseTransport | None = None,
+        keys: Callable[[], Sequence[tuple[str, str]]] = available_cohere_keys,
+        sleep: Callable[[float], None] = time.sleep,
+        timeout_s: float = 90.0,
+    ) -> None:
+        self._http = httpx.Client(transport=transport, timeout=timeout_s)
+        self._keys = keys
+        self._sleep = sleep
+        self._cursor = 0
+
+    def close(self) -> None:
+        self._http.close()
+
+    def _next_key(self) -> tuple[str, str]:
+        keys = list(self._keys())
+        if not keys:
+            if cohere_keys():
+                raise LlmError("every configured Cohere key is spent or rejected")
+            raise LlmError("no Cohere key configured (see COHERE_KEY_TIERS in .env.example)")
+        alias, key = keys[self._cursor % len(keys)]
+        self._cursor += 1
+        return alias, key
+
+    def chat(
+        self,
+        messages: Sequence[Mapping[str, str]],
+        *,
+        model: str = DEFAULT_MODEL,
+        schema: Mapping[str, Any] | None = None,
+        max_tokens: int = 800,
+    ) -> LlmResult:
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": [dict(message) for message in messages],
+            "temperature": 0.0,
+            "seed": SEED,
+            "max_tokens": max_tokens,
+        }
+        if schema is not None:
+            payload["response_format"] = {"type": "json_object", "json_schema": dict(schema)}
+        started = time.perf_counter()
+        last = "no attempt"
+        for attempt in range(_MAX_ATTEMPTS):
+            alias, key = self._next_key()
+            try:
+                response = self._http.post(
+                    CHAT_URL, json=payload, headers={"Authorization": f"Bearer {key}"}
+                )
+            except httpx.TransportError as exc:
+                last = type(exc).__name__
+                rest_key(key, 10.0)
+                continue
+            record_key_call(key, "chat", response.status_code, response.headers)
+            if is_monthly_cap(response.status_code, response.text) or response.status_code in (
+                401,
+                403,
+            ):
+                park_exhausted_key(key)
+                last = f"HTTP {response.status_code} (key parked)"
+                continue
+            if response.status_code in _RETRY_ELSEWHERE:
+                rest_key(key, 30.0 if response.status_code == 429 else 5.0)
+                last = f"HTTP {response.status_code}"
+                # Every key throttled at once: wait for the per-minute window to move on.
+                if attempt + 1 >= max(1, live_key_count()):
+                    self._sleep(min(2.0 * (attempt + 1), 15.0))
+                continue
+            if response.status_code != 200:
+                raise LlmError(f"Cohere HTTP {response.status_code}: {response.text[:200]}")
+            body = response.json()
+            text = _text_of(body)
+            data: Any = None
+            if schema is not None:
+                try:
+                    data = json.loads(text)
+                except json.JSONDecodeError as exc:
+                    raise LlmError(f"model returned invalid JSON: {text[:200]}") from exc
+            input_tokens, output_tokens = _tokens(body)
+            return LlmResult(
+                text=text,
+                data=data,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                ms=round((time.perf_counter() - started) * 1000),
+                model=model,
+                key_alias=alias,
+            )
+        raise LlmError(f"Cohere chat failed after {_MAX_ATTEMPTS} attempts ({last})")
+
+
+def default_chat() -> CohereChat:
+    if os.environ.get("STELLIUM_R2_OFFLINE") == "1":
+        raise LlmError("STELLIUM_R2_OFFLINE=1: no LLM calls allowed")
+    return CohereChat()
