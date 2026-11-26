@@ -86,18 +86,35 @@ def within_budget(evidence: Iterable[Evidence], limit: int = _EVIDENCE_CHARS) ->
 _COMPOSE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
+        "asked": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "item": {"type": "string"},
+                    "established": {"type": "boolean"},
+                },
+                "required": ["item", "established"],
+            },
+        },
         "status": {"type": "string", "enum": [ANSWERED, PARTIAL, NOT_IN_CORPUS]},
         "answer": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         "citations": {"type": "array", "items": {"type": "string"}},
         "explanation": {"type": "string"},
     },
-    "required": ["status", "answer", "citations", "explanation"],
+    "required": ["asked", "status", "answer", "citations", "explanation"],
 }
 
 _RULES = """Answer the question from the evidence below and nothing else. Your own knowledge of
 the real world does not count: if the evidence does not state it, it is not known.
 
 Return JSON:
+- asked: each separate thing the question asks for, and whether the evidence settles it.
+  A fact or value (a time, a number, a name, what happened, what is confirmed) is established
+  only when the evidence states it; when the evidence shows it is unknown, unverified, not
+  recorded or only claimed, it is not established. A verdict (yes or no, whether a source is
+  right, whether one record supersedes another, why two sources differ) is established when
+  the evidence lets you decide it, including when the answer is no.
 - status: "answered" when the evidence answers everything asked; "partial" when it answers part
   of what is asked and the rest is not established; "not_in_corpus" when the evidence does not
   establish what is asked. When the question asks for a specific value (a number, a duration, a
@@ -121,10 +138,33 @@ describes and when a decision took effect (local time and UTC).
 - When the question asks what was true at a time, use only what was issued by then.
 - An unverified claim stays a claim: report it as claimed, by whom, never as fact.
 - The absence of a record is not evidence that something did not happen.
-- The event article states the final outcome; records explain how it came about.
+- The event article states the final outcome; records explain how it came about. When the
+  event article and the most authoritative record agree, that is the answer, and a
+  lower-authority record that contradicts them is wrong or out of date: say what it misread
+  or repeats.
+- When the question asks what is confirmed, verified or official and no record confirms it,
+  that part is not established: the status is partial when other parts are answered.
+- Name each claim or record you weigh and who issued it, and give the figures the authoritative
+  records state alongside the ones asked for (for example nations with competitors).
 - Give times as the records state them, with their zone, and say which kind of time it is
-  (effective, published, scheduled, as displayed).
+  (effective, published, scheduled, as displayed). Compare times in UTC: two records giving
+  the same UTC moment in different zones agree, even when their local dates differ.
 """
+
+
+def status_from_slots(data: Mapping[str, Any]) -> str:
+    # Status follows from what is established, not from the label the model chose: every asked
+    # item established is answered, some is partial, none is not_in_corpus.
+    asked = [
+        item for item in data.get("asked") or [] if isinstance(item, Mapping) and item.get("item")
+    ]
+    if asked:
+        established = sum(item.get("established") is True for item in asked)
+        if established == len(asked):
+            return ANSWERED
+        return PARTIAL if established else NOT_IN_CORPUS
+    label = data.get("status")
+    return str(label) if label in (ANSWERED, PARTIAL, NOT_IN_CORPUS) else NOT_IN_CORPUS
 
 
 def _numbers(text: str) -> set[str]:
@@ -181,11 +221,7 @@ def compose(
     )
     started = time.perf_counter()
     data = result.data if isinstance(result.data, Mapping) else {}
-    status = (
-        data.get("status")
-        if data.get("status") in (ANSWERED, PARTIAL, NOT_IN_CORPUS)
-        else NOT_IN_CORPUS
-    )
+    status = status_from_slots(data)
     answer = data.get("answer") if isinstance(data.get("answer"), str) else None
     known = {item.doc_id for item in evidence}
     cited = [doc for doc in data.get("citations") or [] if isinstance(doc, str) and doc in known]
@@ -200,7 +236,12 @@ def compose(
         answer = None
     elif not cited and answer:
         cited = _supporting(answer, evidence)
-    tracer.local("validate", started, checks)
+    asked = "; ".join(
+        f"{item.get('item')}: {'established' if item.get('established') else 'not established'}"
+        for item in data.get("asked") or []
+        if isinstance(item, Mapping)
+    )
+    tracer.local("validate", started, f"{checks}; asked: {asked or 'none listed'}")
     explanation = f"{gathered} {note}".strip()
     if checks != "validated":
         explanation += f" The draft answer was {checks}."
@@ -279,18 +320,24 @@ def _needles(mention: str) -> list[str]:
     return [folded] + ([words[0]] if words and words[0] != folded else [])
 
 
-def _mentions(tracer: Tracer, mention: str) -> list[Evidence]:
-    for needle in _needles(mention):
-        found = _passages(tracer, needle)
-        if found:
-            return found
-    return []
+def _mentions(tracer: Tracer, *mentions: str | None) -> list[Evidence]:
+    # Each mention is tried as a phrase, then by its most distinctive word; the first needle
+    # that finds passages wins for that mention, and the mentions' passages are merged.
+    found: list[Evidence] = []
+    for mention in dict.fromkeys(m for m in mentions if m):
+        for needle in _needles(mention):
+            hits = _passages(tracer, needle)
+            if hits:
+                found += [item for item in hits if item not in found]
+                break
+    return found
 
 
 def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
     evidence: list[Evidence] = []
     gathered = []
-    editions = _matching_events(_events(tracer, args), args, tracer) if args.event else []
+    pinned = args.event or (args.sport and args.year is not None)
+    editions = _matching_events(_events(tracer, args), args, tracer) if pinned else []
     if args.year is not None:
         editions = [row for row in editions if row.year == args.year]
     if editions:
@@ -312,10 +359,11 @@ def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outc
 
 
 def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
-    mention = args.mention or args.film or args.athlete or args.person or args.event or args.focus
-    if not mention:
+    mention = args.mention or args.film or args.athlete or args.person or args.event
+    if not mention and not args.focus:
         return nothing("Nothing to search for was named.")
-    found = _mentions(tracer, mention)
+    found = _mentions(tracer, mention, args.focus)
+    mention = mention or args.focus
     records = sorted({item.doc_id for item in found if item.kind == "record"})
     if records:
         # Text hits on LA 2028 source records: follow their ABOUT edges to the whole evidence
@@ -348,6 +396,14 @@ def as_of_limit(as_of: str | None) -> str | None:
         return None
 
 
+_AUTHORITY = re.compile(r"authority (-?\d+)")
+
+
+def _authority(item: Evidence) -> int:
+    found = _AUTHORITY.search(item.label)
+    return int(found.group(1)) if found else -1
+
+
 def _record_evidence(records: Iterable[Mapping[str, Any]]) -> list[tuple[str, Evidence]]:
     out = []
     for vertex in records:
@@ -361,6 +417,9 @@ def _record_evidence(records: Iterable[Mapping[str, Any]]) -> list[tuple[str, Ev
             times.append(f"data as of {attrs['data_as_of_utc']} UTC")
         if attrs["effective_utc"]:
             times.append(f"effective {attrs['effective_utc']} UTC")
+        stated = [str(time) for time in attrs.get("times") or []]
+        if stated:
+            times.append("times stated: " + "; ".join(stated))
         via = sorted(attrs.get("@via") or [])
         linked = f"linked via {', '.join(via)}" if via else ""
         label = " | ".join(
@@ -380,7 +439,8 @@ def _record_evidence(records: Iterable[Mapping[str, Any]]) -> list[tuple[str, Ev
 
 
 def source_records(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
-    editions = _matching_events(_events(tracer, args), args, tracer) if args.event else []
+    pinned = args.event or (args.sport and args.year is not None)
+    editions = _matching_events(_events(tracer, args), args, tracer) if pinned else []
     if args.year is None:
         # Source records exist for the synthetic (LA 2028) editions; prefer those.
         editions = [row for row in editions if row.synthetic] or editions[-1:]
@@ -407,20 +467,32 @@ def _weigh_sources(
 ) -> Outcome:
     printed = tracer.graph("evidence_pack", "evidence_pack", params)
     events = {row.event_id: row for row in event_rows(printed[0]["events"])}
-    evidence = _facts_evidence(events, printed[1]["medals"], printed[2]["results"])
-    evidence += _section_evidence(events, printed[3]["sections"])
+    primary = set(params.get("event_ids") or []) or set(events)
+    main = {key: row for key, row in events.items() if key in primary}
+    other = {key: row for key, row in events.items() if key not in primary}
+    medals, results, sections = printed[1]["medals"], printed[2]["results"], printed[3]["sections"]
+    evidence = _facts_evidence(main, medals, results) + _section_evidence(main, sections)
     records = _record_evidence(printed[4]["records"])
     limit = as_of_limit(as_of)
     dropped = 0
+    ignored = ""
     if limit:
-        dropped = sum(published > limit for published, _ in records)
-        records = [(published, item) for published, item in records if published <= limit]
-    records.sort(key=lambda pair: pair[0])
+        kept = [(published, item) for published, item in records if published <= limit]
+        if kept or not records:
+            dropped = len(records) - len(kept)
+            records = kept
+        else:
+            # A cut-off before every record is a misread date, not a question about the past.
+            ignored = f" (cut-off {as_of} precedes every record, so it was not applied)"
+    # Most authoritative first, then in publication order; other events' articles come last.
+    records.sort(key=lambda pair: (-_authority(pair[1]), pair[0]))
     evidence += [item for _, item in records]
+    evidence += _facts_evidence(other, medals, results) + _section_evidence(other, sections)
     summary = (
         f"Graph evidence pack for {subject}: {len(events)} event article(s) and {len(records)} "
         f"linked source records"
         + (f" ({dropped} published after {as_of} left out)" if dropped else "")
+        + ignored
         + "."
     )
     chosen = within_budget(evidence, _EVIDENCE_CHARS + 3_000)
