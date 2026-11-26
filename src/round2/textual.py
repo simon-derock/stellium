@@ -178,16 +178,35 @@ def _numbers(text: str) -> set[str]:
     return {match.replace(",", "") for match in _NUMBER.findall(text)}
 
 
+def planned_text(args: Args) -> str:
+    # What the planner extracted from the question. Code never reads the question itself: the
+    # values here rank passages and count as grounded (a year the question asks about).
+    parts: list[object] = [
+        args.event,
+        args.focus,
+        args.mention,
+        args.athlete,
+        args.film,
+        args.person,
+        args.as_of,
+        args.year,
+        args.games_after,
+        args.games_before,
+        *args.years,
+    ]
+    return " ".join(str(part) for part in parts if part is not None)
+
+
 def ground(
-    answer: str | None, evidence: Sequence[Evidence], question: str = ""
+    answer: str | None, evidence: Sequence[Evidence], planned: str = ""
 ) -> tuple[bool, list[str]]:
-    # (any number grounded or none stated, numbers that appear in neither evidence nor question)
+    # (any number grounded or none stated, numbers that appear in neither evidence nor plan)
     if not answer:
         return True, []
     stated = _numbers(answer)
     if not stated:
         return True, []
-    haystack = " ".join(item.text + " " + item.label for item in evidence) + " " + question
+    haystack = " ".join(item.text + " " + item.label for item in evidence) + " " + planned
     present = _numbers(haystack) | {
         part for number in _numbers(haystack) for part in re.split(r"[.:]", number)
     }
@@ -212,6 +231,7 @@ def compose(
     sources: bool,
     gathered: str,
     notes: str = "",
+    planned: str = "",
 ) -> Outcome:
     if not evidence:
         return nothing(f"{gathered} The graph returned no evidence for this question.")
@@ -236,7 +256,7 @@ def compose(
     known = {item.doc_id for item in evidence}
     cited = [doc for doc in data.get("citations") or [] if isinstance(doc, str) and doc in known]
     note = str(data.get("explanation") or "").strip()
-    grounded, missing = ground(answer, evidence, question)
+    grounded, missing = ground(answer, evidence, planned)
     checks = "validated"
     if status != NOT_IN_CORPUS and (answer is None or not grounded):
         # A value the evidence never states is treated as invented, whatever the model says.
@@ -362,7 +382,7 @@ def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outc
             "record_ids": [],
         }
         subject = f"{editions[0].sport} {editions[0].name}"
-        return _weigh_sources(tracer, question, model, params, subject=subject, as_of=args.as_of)
+        return _weigh_sources(tracer, question, model, params, subject=subject, args=args)
     if editions:
         printed = tracer.graph(
             "event_detail", "event_detail", {"event_ids": [row.event_id for row in editions]}
@@ -375,10 +395,18 @@ def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outc
         found = [item for item in _mentions(tracer, args.mention) if item not in evidence]
         evidence += found
         gathered.append(f"found {len(found)} passages mentioning {args.mention}")
-    terms = terms_of(question, args.focus, args.mention)
+    terms = terms_of(args.focus, args.mention, args.event)
     chosen = within_budget(rank(evidence, terms, _MAX_PASSAGES))
     summary = ("Graph search: " + "; ".join(gathered) + ".") if gathered else ""
-    return compose(tracer, question, chosen, model=model, sources=False, gathered=summary)
+    return compose(
+        tracer,
+        question,
+        chosen,
+        model=model,
+        sources=False,
+        gathered=summary,
+        planned=planned_text(args),
+    )
 
 
 def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
@@ -397,11 +425,19 @@ def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcom
             model,
             {"event_ids": [], "athlete_ids": [], "record_ids": records},
             subject=f"{len(records)} records mentioning {mention}",
-            as_of=args.as_of,
+            args=args,
         )
-    chosen = within_budget(rank(found, terms_of(question, args.focus), _MAX_PASSAGES))
+    chosen = within_budget(rank(found, terms_of(args.focus, mention), _MAX_PASSAGES))
     summary = f"Graph search: {len(found)} passages anywhere in the corpus mention {mention}."
-    return compose(tracer, question, chosen, model=model, sources=False, gathered=summary)
+    return compose(
+        tracer,
+        question,
+        chosen,
+        model=model,
+        sources=False,
+        gathered=summary,
+        planned=planned_text(args),
+    )
 
 
 def as_of_limit(as_of: str | None) -> str | None:
@@ -516,7 +552,7 @@ def source_records(tracer: Tracer, args: Args, question: str, model: str) -> Out
         "athlete_ids": [str(row["id"]) for row in athletes],
         "record_ids": [],
     }
-    return _weigh_sources(tracer, question, model, params, subject=subject, as_of=args.as_of)
+    return _weigh_sources(tracer, question, model, params, subject=subject, args=args)
 
 
 def _weigh_sources(
@@ -526,8 +562,9 @@ def _weigh_sources(
     params: Mapping[str, Any],
     *,
     subject: str,
-    as_of: str | None,
+    args: Args,
 ) -> Outcome:
+    as_of = args.as_of
     printed = tracer.graph("evidence_pack", "evidence_pack", params)
     events = {row.event_id: row for row in event_rows(printed[0]["events"])}
     primary = set(params.get("event_ids") or []) or set(events)
@@ -564,5 +601,12 @@ def _weigh_sources(
         [vertex for vertex in printed[4]["records"] if str(vertex["v_id"]) in chosen_ids]
     )
     return compose(
-        tracer, question, chosen, model=model, sources=True, gathered=summary, notes=notes
+        tracer,
+        question,
+        chosen,
+        model=model,
+        sources=True,
+        gathered=summary,
+        notes=notes,
+        planned=planned_text(args),
     )

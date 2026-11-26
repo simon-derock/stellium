@@ -33,3 +33,11 @@ def test_no_question_ids_in_round2_code_or_queries() -> None:
     for path in sorted(_ROUND2.rglob("*")):
         if path.suffix in {".py", ".gsql"}:
             assert not qid.search(path.read_text(encoding="utf-8")), path.name
+
+
+def test_only_the_planner_and_composer_prompts_receive_the_question_text() -> None:
+    # Rule 4: no regex or rule reads the question. In Round 2 code the question only travels
+    # into LLM messages; no regex or tokenizer is ever applied to it.
+    pattern = re.compile(r"(?:findall|search|match|sub|split|terms_of|fold)\([^)]*\bquestion\b")
+    for path in sorted(_ROUND2.glob("*.py")):
+        assert not pattern.search(path.read_text(encoding="utf-8")), path.name

@@ -53,7 +53,7 @@ def test_status_follows_the_asked_list_not_the_label() -> None:
 def test_grounding_rejects_numbers_found_nowhere() -> None:
     assert ground("It grossed $76.1 million.", _EVIDENCE) == (False, ["76.1"])
     assert ground("Released in 1984.", _EVIDENCE) == (True, [])
-    assert ground("He missed 1984.", [], question="Why was he absent in 1984?") == (True, [])
+    assert ground("He missed 1984.", [], planned="men's foil 1984") == (True, [])
     assert ground("No numbers here.", _EVIDENCE) == (True, [])
 
 
