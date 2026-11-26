@@ -102,6 +102,46 @@ def test_non_event_documents_are_skipped() -> None:
     assert parse_event(_doc("Some list", "[Infobox Olympic event]\n  games: 2016\n\nx")) is None
 
 
+def test_team_tournaments_read_placings_as_medals() -> None:
+    text = (
+        "[Infobox international football competition]\n"
+        "  num_teams: 16\n"
+        "  champion_other: 23 CMR\n"
+        "  second_other: ESP\n"
+        "  third_other: CHI\n"
+        "  fourth_other: USA\n"
+        "\nThe men's tournament."
+    )
+    event = parse_event(_doc("Football at the 2000 Summer Olympics – Men's tournament", text))
+    assert event is not None
+    assert [(medal.colour, medal.noc, medal.team) for medal in event.medals] == [
+        ("gold", "CMR", True),
+        ("silver", "ESP", True),
+        ("bronze", "CHI", True),
+    ]
+    assert event.nations == 16 and event.is_team
+
+
+def test_placing_without_a_code_keeps_the_name_and_no_noc() -> None:
+    text = "[Infobox rugby tournament]\n  champion: Fiji\n  third: South Africa\n\nx"
+    event = parse_event(_doc("Rugby sevens at the 2016 Summer Olympics – Men's tournament", text))
+    assert event is not None
+    assert [(medal.colour, medal.athlete, medal.noc) for medal in event.medals] == [
+        ("gold", "Fiji", None),
+        ("bronze", "South Africa", None),
+    ]
+
+
+def test_titled_article_without_an_infobox_is_still_an_event() -> None:
+    text = "These are the official results.\n\nQualifying round\nThirty riders raced."
+    event = parse_event(
+        _doc("Cycling at the 1992 Summer Olympics – Men's individual pursuit", text)
+    )
+    assert event is not None
+    assert (event.sport, event.year, event.gender, event.medals) == ("Cycling", 1992, "men", ())
+    assert event.section("Qualifying round") == "Thirty riders raced."
+
+
 @pytest.mark.parametrize(
     ("name", "gender"),
     [

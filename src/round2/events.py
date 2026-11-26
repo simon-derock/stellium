@@ -1,5 +1,5 @@
-# Olympic event articles to typed records: title facets, medals (with shared medals and team
-# flags), participation counts, LA 2028 result tables and titled sections (Conditions, Medal
+# Olympic event articles to typed records: title facets, medals (with shared medals, team flags
+# and tournament placings), participation counts, LA 2028 result tables and titled sections (Conditions, Medal
 # reallocation). Everything here reads corpus text only; nothing reads a question.
 from __future__ import annotations
 
@@ -18,6 +18,14 @@ _LEADING_INT = re.compile(r"^\s*(\d[\d,]*)")
 _NUMBER = re.compile(r"\+?\d+(?:\.\d+)?")
 _DIGIT_COMMA = re.compile(r"(?<=\d),(?=\d{3})")
 _COLOURS = ("gold", "silver", "bronze")
+# Team tournaments (football, handball, hockey, water polo) name the podium by finishing place.
+_PLACE_KEYS = (
+    ("gold", ("champion", "champion_other", "winners")),
+    ("silver", ("second", "second_other")),
+    ("bronze", ("third", "third_other")),
+)
+# "CAN", "23 CMR" (an under-23 squad): the NOC code a tournament field credits.
+_TEAM_CODE = re.compile(r"^(?:\d+ )?(?P<code>[A-Z]{3})$")
 _MAX_SHARED = 3
 _RESULTS_HEADING = "Results table"
 
@@ -110,6 +118,16 @@ def _medals(box: Infobox) -> tuple[Medal, ...]:
                 medals.append(
                     Medal(colour, athlete, _noc_for(box, colour, index), is_team_field(athlete))
                 )
+    return tuple(medals) or _place_medals(box)
+
+
+def _place_medals(box: Infobox) -> tuple[Medal, ...]:
+    medals: list[Medal] = []
+    for colour, keys in _PLACE_KEYS:
+        holder = next((value for key in keys if (value := box.get(key))), None)
+        if holder:
+            code = _TEAM_CODE.match(holder)
+            medals.append(Medal(colour, holder, code.group("code") if code else None, True))
     return tuple(medals)
 
 
@@ -140,10 +158,11 @@ def parse_results_table(table: str) -> tuple[ResultRow, ...]:
 
 
 def parse_event(doc: Doc) -> EventDoc | None:
-    box = parse_infobox(doc.text)
+    # The title decides: tennis, team tournaments and a few box-less articles are events too.
     title = _TITLE.match(doc.title)
-    if box is None or box.kind != "olympic event" or title is None:
+    if title is None:
         return None
+    box = parse_infobox(doc.text) or Infobox(kind="", fields={}, body=doc.text)
     name = title.group("event").strip()
     sport = title.group("sport").strip()
     season = title.group("season")
@@ -160,7 +179,7 @@ def parse_event(doc: Doc) -> EventDoc | None:
         numbers=numbers_of(name),
         series_key=f"{fold(sport)}|{season.casefold()}|{canonical_label(name)}",
         competitors=leading_int(box.get("competitors")),
-        nations=leading_int(box.get("nations")),
+        nations=leading_int(box.get("nations") or box.get("num_teams")),
         venue=box.get("venue") or box.get("venues"),
         dates=box.get("date") or box.get("dates"),
         win_value=box.get("win_value"),
