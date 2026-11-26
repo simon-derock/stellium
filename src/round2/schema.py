@@ -138,11 +138,12 @@ EDGES: tuple[EdgeType, ...] = (
     EdgeType("ACHIEVED", (("Athlete", "ResultRow"),)),
     EdgeType("DIRECTED", (("Person", "Film"),)),
     EdgeType("HELD", (("Person", "OfficeTerm"),)),
-    # FROM succeeded TO in the office named on the term the edge was read from.
+    # FROM succeeded TO in the office named on the term the edge was read from; office_explicit
+    # is false when that term named no office and inherited the one listed before it.
     EdgeType(
         "SUCCEEDED",
         (("Person", "Person"),),
-        _attrs("term_id STRING, office STRING"),
+        _attrs("term_id STRING, office STRING, office_explicit BOOL"),
         discriminator=("term_id",),
     ),
     EdgeType("PUBLISHED_BY", (("SourceRecord", "Source"),)),

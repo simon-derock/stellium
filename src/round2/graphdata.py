@@ -284,12 +284,22 @@ def _add_term(graph: GraphData, term: OfficeTerm, people: People) -> None:
     if term.predecessor:
         previous = _person(graph, term.predecessor, people)
         graph.edge(
-            "SUCCEEDED", ("Person", holder), ("Person", previous), term_id=term_id, office=office
+            "SUCCEEDED",
+            ("Person", holder),
+            ("Person", previous),
+            term_id=term_id,
+            office=office,
+            office_explicit=term.office_explicit,
         )
     if term.successor:
         following = _person(graph, term.successor, people)
         graph.edge(
-            "SUCCEEDED", ("Person", following), ("Person", holder), term_id=term_id, office=office
+            "SUCCEEDED",
+            ("Person", following),
+            ("Person", holder),
+            term_id=term_id,
+            office=office,
+            office_explicit=term.office_explicit,
         )
 
 
