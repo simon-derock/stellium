@@ -11,6 +11,7 @@ import pytest
 from src.round2 import build
 from src.round2.corpus import read_corpus
 from src.round2.graphdata import build_graph
+from tests.test_round2.fakechat import FakeChat
 
 _LINES = [
     {
@@ -55,7 +56,8 @@ def _server(expected: dict[str, int]) -> httpx.MockTransport:
             key = "v_type" if body["function"] == "stat_vertex_number" else "e_type"
             rows = [{key: name, "count": count} for name, count in expected.items()]
             return httpx.Response(200, json={"results": rows})
-        return httpx.Response(200, json={"results": [{"accepted_vertices": 1}]})
+        accepted = sum(len(rows) for rows in body.get("vertices", {}).values())
+        return httpx.Response(200, json={"results": [{"accepted_vertices": accepted}]})
 
     return httpx.MockTransport(handle)
 
@@ -64,7 +66,12 @@ def test_build_writes_counts_and_a_query_log(corpus: Path, tmp_path: Path) -> No
     expected = build_graph(read_corpus(corpus)).counts()
     out = tmp_path / "out"
     env = {"TG_HOST": "http://tg", "TG_PASSWORD": "pw"}
-    document = build.run(corpus, out, env, transport=_server(expected))
+    chat = FakeChat()
+    cache = tmp_path / "vectors.npz"
+    document = build.run(
+        corpus, out, env, transport=_server(expected), chat=chat, vector_cache=cache
+    )
+    assert len(chat.embedded) == 2 and cache.exists()
     written = json.loads((out / "graph_counts.json").read_text(encoding="utf-8"))
     assert written["vertices"] == document["vertices"]
     assert written["vertices"]["Event"] == 1 and written["vertices"]["Film"] == 1
@@ -84,3 +91,22 @@ def test_main_requires_a_host(corpus: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.delenv("TG_HOST", raising=False)
     with pytest.raises(Exception, match="TG_HOST"):
         build.main([str(corpus), "--out", str(corpus.parent / "out")])
+
+
+def test_a_second_build_embeds_nothing(corpus: Path, tmp_path: Path) -> None:
+    expected = build_graph(read_corpus(corpus)).counts()
+    env = {"TG_HOST": "http://tg", "TG_PASSWORD": "pw"}
+    cache = tmp_path / "vectors.npz"
+    build.run(
+        corpus,
+        tmp_path / "a",
+        env,
+        transport=_server(expected),
+        chat=FakeChat(),
+        vector_cache=cache,
+    )
+    again = FakeChat()
+    build.run(
+        corpus, tmp_path / "b", env, transport=_server(expected), chat=again, vector_cache=cache
+    )
+    assert getattr(again, "embedded", []) == []

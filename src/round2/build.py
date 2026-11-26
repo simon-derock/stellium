@@ -17,7 +17,7 @@ import httpx
 from src.round2.corpus import Doc, file_sha256, read_corpus
 from src.round2.events import parse_event
 from src.round2.extract import RecordFacts, extract_records
-from src.round2.graphdata import build_graph, check_against_schema
+from src.round2.graphdata import GraphData, build_graph, check_against_schema
 from src.round2.llm import CohereChat, model_from_env
 from src.round2.load import recreate_schema, upload, wait_for_counts
 from src.round2.queries import install_queries
@@ -25,6 +25,7 @@ from src.round2.querylog import QueryLog, utc_stamp
 from src.round2.records import parse_record
 from src.round2.schema import EDGES, VERTICES
 from src.round2.tigergraph import TgSettings, TigerGraph
+from src.round2.vectors import CACHE_PATH, embed_sections, section_texts, vector_payloads
 
 DEFAULT_OUT = Path("submission/round2")
 
@@ -71,6 +72,23 @@ def read_records(
             client.close()
 
 
+def read_vectors(
+    graph: GraphData, *, chat: CohereChat | None = None, cache_path: Path = CACHE_PATH
+) -> dict[str, list[float]]:
+    # Like read_records: the cache answers unchanged sections, the model embeds the rest.
+    texts = section_texts(graph)
+    try:
+        return embed_sections(texts, chat, cache_path=cache_path, progress=_say)
+    except RuntimeError:
+        if chat is not None:
+            raise
+        client = CohereChat()
+        try:
+            return embed_sections(texts, client, cache_path=cache_path, progress=_say)
+        finally:
+            client.close()
+
+
 def run(
     corpus: Path,
     out: Path,
@@ -78,8 +96,10 @@ def run(
     *,
     transport: httpx.BaseTransport | None = None,
     chat: CohereChat | None = None,
+    vector_cache: Path = CACHE_PATH,
 ) -> dict[str, object]:
     started = time.perf_counter()
+    settings = TgSettings.from_env(env)
     docs = read_corpus(corpus)
     digest = file_sha256(corpus)
     facts = read_records(docs, env, chat=chat)
@@ -87,8 +107,9 @@ def run(
     check_against_schema(graph)
     expected = graph.counts()
     _say(f"{len(docs)} documents -> {sum(expected.values())} vertices and edges")
+    vectors = read_vectors(graph, chat=chat, cache_path=vector_cache)
+    _say(f"{len(vectors)} section embeddings ready")
 
-    settings = TgSettings.from_env(env)
     log = QueryLog(out / "logs" / "build_query_log.jsonl")
     tg = TigerGraph(settings, log=log, transport=transport)
     try:
@@ -97,6 +118,9 @@ def run(
             recreate_schema(tg)
             _say(f"schema {settings.graph} created")
             upload(tg, graph, progress=_say)
+            for label, payload in vector_payloads(vectors):
+                tg.upsert(payload, label=label, vectors=len(payload["vertices"]["Section"]))
+            _say(f"{len(vectors)} section embeddings loaded into the HNSW index")
             installed = install_queries(tg)
             _say(f"installed {len(installed)} queries: {', '.join(installed)}")
             counts = wait_for_counts(tg, expected)
