@@ -353,6 +353,16 @@ def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outc
     editions = _matching_events(_events(tracer, args), args, tracer) if pinned else []
     if args.year is not None:
         editions = [row for row in editions if row.year == args.year]
+    if editions and all(row.synthetic for row in editions):
+        # LA 2028 events also have source records, which often hold the reason (a jury notice,
+        # a bulletin): answer from the whole evidence pack.
+        params = {
+            "event_ids": [row.event_id for row in editions],
+            "athlete_ids": [],
+            "record_ids": [],
+        }
+        subject = f"{editions[0].sport} {editions[0].name}"
+        return _weigh_sources(tracer, question, model, params, subject=subject, as_of=args.as_of)
     if editions:
         printed = tracer.graph(
             "event_detail", "event_detail", {"event_ids": [row.event_id for row in editions]}
