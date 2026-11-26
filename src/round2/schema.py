@@ -10,9 +10,9 @@ GRAPH_NAME = "StelliumR2"
 # Attribute types the loader knows how to serialise for a REST upsert.
 ATTRIBUTE_TYPES = frozenset({"STRING", "INT", "DOUBLE", "BOOL", "DATETIME", "LIST<STRING>"})
 
-# Integer attributes use this value when the corpus does not state the number, so a stated zero
-# and an absent value stay distinguishable in every query.
-UNKNOWN_INT = -1
+# Numeric attributes use this value when the corpus does not state the number, so a stated zero
+# and an absent value stay distinguishable in every query (no count or amount is negative).
+UNKNOWN_NUMBER = -1
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +87,9 @@ VERTICES: tuple[VertexType, ...] = (
             " gross_high DOUBLE, gross_currency STRING, gross_raw STRING"
         ),
     ),
-    # Directors and officeholders, plus predecessors and successors that only appear by name.
-    VertexType("Person", "person_id", _attrs("name STRING, in_corpus BOOL")),
+    # Directors and officeholders, plus predecessors and successors that only appear by name;
+    # doc_id is the person's own article when the corpus has one, otherwise empty.
+    VertexType("Person", "person_id", _attrs("name STRING, doc_id STRING")),
     VertexType(
         "OfficeTerm",
         "term_id",
