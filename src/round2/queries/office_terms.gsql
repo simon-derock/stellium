@@ -1,0 +1,12 @@
+# Officeholder terms whose office name contains the needle (case-insensitive), with the person
+# who held each term and the page it was read from. The tool filters by year and office in code.
+CREATE OR REPLACE QUERY office_terms(STRING needle, INT k = 200) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING term_id, STRING office, BOOL office_explicit, INT start_year, INT end_year, STRING start_text, STRING end_text, STRING person_id, STRING person> TermRow;
+  HeapAccum<TermRow>(k, start_year ASC, term_id ASC) @@terms;
+  STRING pattern = "%" + lower(needle) + "%";
+  terms = {OfficeTerm.*};
+  terms = SELECT t FROM terms:t WHERE lower(t.office) LIKE pattern;
+  holders = SELECT p FROM terms:t -(reverse_HELD>)- Person:p
+            ACCUM @@terms += TermRow(t.term_id, t.office, t.office_explicit, t.start_year, t.end_year, t.start_text, t.end_text, p.person_id, p.name);
+  PRINT @@terms AS terms;
+}

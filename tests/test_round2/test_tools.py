@@ -368,3 +368,58 @@ def test_succession_missing_hop_is_partial() -> None:
         tracer, Args(person="Matt Blunt", paths=(("predecessor",), ("successor",)))
     )
     assert (outcome.status, outcome.answer) == (PARTIAL, ["Bob Holden", None])
+
+
+def _term(person: str, office: str, start: int, end: int, doc: str) -> dict[str, Any]:
+    return {
+        "term_id": f"{doc}#main",
+        "office": office,
+        "office_explicit": True,
+        "start_year": start,
+        "end_year": end,
+        "start_text": f"January {start}",
+        "end_text": f"January {end}" if end > 0 else "",
+        "person_id": person.casefold(),
+        "person": person,
+    }
+
+
+def test_office_holders_by_year_and_all() -> None:
+    from src.round2.tools import office_holders
+
+    terms = [
+        _term("Bob Holden", "Governor of Missouri", 2001, 2005, "D1"),
+        _term("Matt Blunt", "Governor of Missouri", 2005, 2009, "D2"),
+        _term("Matt Blunt", "Secretary of State of Missouri", 2001, 2005, "D2"),
+        _term("Jay Nixon", "Governor of Missouri", 2009, -1, "D3"),
+    ]
+    tracer = stub_tracer({"office_terms": lambda params: [{"terms": terms}]})
+    in_2006 = office_holders(
+        tracer, Args(office="Governor of Missouri", year=2006, answer_shape="single")
+    )
+    assert (in_2006.answer, in_2006.citations) == ("Matt Blunt", ("D2",))
+    later = office_holders(tracer, Args(office="Governor of Missouri", year=2015))
+    assert [row["person"] for row in later.answer] == ["Jay Nixon"]
+    everyone = office_holders(tracer, Args(office="Governor of Missouri"))
+    assert [row["person"] for row in everyone.answer] == ["Bob Holden", "Matt Blunt", "Jay Nixon"]
+    assert (
+        office_holders(tracer, Args(office="Governor of Missouri", year=1990)).status
+        == NOT_IN_CORPUS
+    )
+
+
+def test_any_colour_lists_every_medallist_in_podium_order() -> None:
+    events = [event("A", "Men's sabre", 2028, sport="Fencing")]
+    medals = [
+        medal("A", "bronze", "CRO", "Marek W", slot=2),
+        medal("A", "gold", "CHN", "Yuchen Jing"),
+        medal("A", "bronze", "FRA", "Mathis D"),
+    ]
+    outcome = event_winners(
+        _medals_graph(events, medals), Args(event="men's sabre", year=2028, colour="any")
+    )
+    assert outcome.answer == [
+        {"medal": "gold", "athlete": "Yuchen Jing", "noc": "CHN"},
+        {"medal": "bronze", "athlete": "Mathis D", "noc": "FRA"},
+        {"medal": "bronze", "athlete": "Marek W", "noc": "CRO"},
+    ]

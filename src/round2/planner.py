@@ -165,6 +165,11 @@ _EXAMPLES: Sequence[tuple[str, str, dict[str, object]]] = (
         },
     ),
     (
+        "Who was the governor of Ohio in 1995?",
+        "office_holders",
+        {"office": "Governor of Ohio", "year": 1995, "answer_shape": "single"},
+    ),
+    (
         "Why was the men's marathon swim at LA 2028 started late?",
         "explain_event",
         {

@@ -32,6 +32,8 @@ TOOLS: Mapping[str, str] = {
     "film_facts": "director, year, budget or gross of a named film (film, fields)",
     "succession": "predecessors and successors of an officeholder in an office (person, office, "
     "paths)",
+    "office_holders": "who held an office in a given year, or every holder of it (office, year?, "
+    "answer_shape)",
     "explain_event": "why or how something happened in an event, from the article text "
     "(sport, year, season, event, gender, focus, mention?)",
     "source_records": "what the LA 2028 source records (scoreboards, decisions, schedules, "

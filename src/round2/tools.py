@@ -298,11 +298,21 @@ def event_winners(tracer: Tracer, args: Args) -> Outcome:
         if edition is None:
             missing.append(year)
             continue
-        holders = [
-            row.holder
+        won = [
+            row
             for row in medals
             if row.event_id == edition.event_id and _colour_ok(row.colour, args.colour)
         ]
+        if args.colour == "any" and won:
+            # Every medallist: one row per medal, in podium order.
+            order = {"gold": 0, "silver": 1, "bronze": 2}
+            for row in sorted(won, key=lambda row: (order.get(row.colour, 3), row.slot)):
+                found.append(
+                    {"year": year, "medal": row.colour, "athlete": row.holder, "noc": row.noc}
+                )
+            cited.append(edition.event_id)
+            continue
+        holders = [row.holder for row in won]
         if not holders:
             stated = [text for text in edition.unawarded if text.startswith(args.colour)]
             holders = [stated[0].split(": ", 1)[1]] if stated else []
@@ -323,6 +333,9 @@ def event_winners(tracer: Tracer, args: Args) -> Outcome:
         return Outcome(
             PARTIAL, {"found": found, "not_in_corpus": missing}, _cite(cited), explanation
         )
+    if args.colour == "any" and wanted is not None and len(wanted) == 1:
+        rows = [{key: value for key, value in row.items() if key != "year"} for row in found]
+        return Outcome(ANSWERED, rows, _cite(cited), explanation)
     if len(found) == 1 and wanted is not None and len(wanted) == 1:
         return Outcome(ANSWERED, found[0][args.colour], _cite(cited), explanation)
     return Outcome(ANSWERED, found, _cite(cited), explanation)
@@ -632,6 +645,48 @@ def succession(tracer: Tracer, args: Args) -> Outcome:
     return Outcome(status, answer if len(answer) > 1 else answer[0], _cite(cited), explanation)
 
 
+def office_holders(tracer: Tracer, args: Args) -> Outcome:
+    # Who held an office in a given year (or every holder when no year is given), read from the
+    # term dates on officeholder pages. A term covers a year when it started by then and had not
+    # ended before it.
+    if not args.office:
+        return nothing("No office was named.")
+    needle = fold(args.office)
+    printed = tracer.graph("office_terms", "office_terms", {"needle": needle, "k": 200})
+    terms = [row for row in printed[0]["terms"] if _office_ok(args.office, str(row["office"]))]
+    if args.year is not None:
+        terms = [
+            row
+            for row in terms
+            if int(row["start_year"]) != UNKNOWN_NUMBER
+            and int(row["start_year"]) <= args.year
+            and (int(row["end_year"]) == UNKNOWN_NUMBER or int(row["end_year"]) >= args.year)
+        ]
+    if not terms:
+        when = f" in {args.year}" if args.year is not None else ""
+        return nothing(f"The corpus records no holder of {args.office}{when}.")
+    holders: dict[str, Mapping[str, Any]] = {}
+    for row in sorted(terms, key=lambda row: (int(row["start_year"]), str(row["term_id"]))):
+        holders.setdefault(str(row["person_id"]), row)
+    answer: Any = [
+        {
+            "person": str(row["person"]),
+            "office": str(row["office"]),
+            "start": str(row["start_text"]),
+            "end": str(row["end_text"]),
+        }
+        for row in holders.values()
+    ]
+    if args.answer_shape == "single" and len(answer) == 1:
+        answer = answer[0]["person"]
+    cited = [str(row["term_id"]).split("#")[0] for row in holders.values()]
+    explanation = (
+        f"Read {len(terms)} {args.office} term(s) from officeholder pages in TigerGraph"
+        + (f" and kept those covering {args.year}." if args.year is not None else ".")
+    )
+    return Outcome(ANSWERED, answer, _cite(cited), explanation)
+
+
 STRUCTURED: Mapping[str, Callable[[Tracer, Args], Outcome | None]] = {
     "events_won_by_nation": events_won_by_nation,
     "nation_medal_leader": nation_medal_leader,
@@ -645,4 +700,5 @@ STRUCTURED: Mapping[str, Callable[[Tracer, Args], Outcome | None]] = {
     "films_by_director": films_by_director,
     "film_facts": film_facts,
     "succession": succession,
+    "office_holders": office_holders,
 }
