@@ -2,7 +2,7 @@ name: Stellium CI/CD Quality Gate
 
 on:
   push:
-    branches: [main, "release/**", "feature/**", "agent/**"]
+    branches: [main, round2, "release/**", "feature/**", "agent/**"]
   pull_request:
     branches: [main]
   schedule:
