@@ -2,276 +2,196 @@
 
 # STELLIUM
 
-**Agentic GraphRAG on TigerGraph, with a measured answer to when an agent is worth it.**
+**Agentic GraphRAG on TigerGraph where every answer is a proof.**
 
 [![CI](https://github.com/simon-derock/stellium/actions/workflows/ci.yml/badge.svg)](https://github.com/simon-derock/stellium/actions)
-![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
-![TigerGraph](https://img.shields.io/badge/TigerGraph-Savanna%204.2.5-orange)
+![Python](https://img.shields.io/badge/python-3.13-blue)
+![TigerGraph](https://img.shields.io/badge/TigerGraph-4.2.6-orange)
 ![Typed](https://img.shields.io/badge/mypy-strict-blue)
-![Style](https://img.shields.io/badge/ruff-checked-black)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-TigerGraph Agentic GraphRAG Hackathon 2026 · Built by Philip Simon Derock
-
-**[Live demo](https://stellium.philipsimonderock.com)** · [Hidden-50 outputs](submission/hidden.json) · [Benchmark audit](docs/benchmark-audits/public-final-20261002.md) · [How it works](https://stellium.philipsimonderock.com/?tab=docs)
+TigerGraph Agentic GraphRAG Hackathon 2026, Round 2 · Built by Philip Simon Derock
 
 </div>
 
 ---
 
-## At a glance
+## The idea
 
-| | |
-|---|---|
-| **Accuracy** | 99/100 Agentic GraphRAG · 99/100 GraphRAG · 71/100 RAG on the public questions; the one miss is undecidable from the corpus |
-| **Hidden 50** | Graph pipelines agree with an independent corpus oracle on 49 of 49 decidable questions |
-| **Robustness** | Agent: 24/24 two-step questions (GraphRAG 19, RAG 18), 12/12 reworded, 12/12 unanswerable declined, 12/12 off-template |
-| **Cost** | 908 LLM tokens per agentic answer, about $0.30 per 100 questions |
-| **Evidence** | Every graph-pipeline answer is stated in a source article it cites |
-| **Stack** | TigerGraph Savanna (graph + native vector search) · Cohere Command A · Cohere Rerank 3.5 |
+A Round 2 question is rarely a lookup. It asks for a list that must be complete, a count with
+its winner, a trend with its peak and low point, or which of several disagreeing sources to
+trust and as of when. STELLIUM treats every question as a set of facts to **prove from the graph**:
 
----
-
-![STELLIUM live: the Olympic graph forms, a count question is asked, the agent and GraphRAG answer 5 while RAG answers 2, and the camera moves to the cited events](docs/images/demo.gif)
-
-<sub>Recorded in real time on the live console. Agentic GraphRAG answers in one LLM call with one graph query; RAG, reading five passages, undercounts.</sub>
-
-![Ask view: three answers side by side, the agent's trace on the right, the cited biathlon events in the graph](docs/images/console.webp)
-
-| Benchmark: every published number, with charts and provenance | Docs: schema, access paths, the agent, every view |
-|---|---|
-| ![Benchmark page](docs/images/benchmark.webp) | ![Docs page](docs/images/docs.webp) |
-
-<p align="center"><img src="docs/images/phone.webp" alt="The console on a phone: the graph above, the question box below, and an answered question" width="560"></p>
-
-Hidden-set outputs for all three pipelines (answers, tokens, latency, citations, agent traces): [`submission/hidden.json`](submission/hidden.json) · [`submission/hidden.csv`](submission/hidden.csv)
-
----
-
-## Submission details
-
-| | |
-|---|---|
-| **Model** | Cohere `command-a-03-2025`, temperature 0, for every LLM call in every pipeline, the planner included |
-| **Embeddings and reranking** | Cohere `embed-v4.0` (1024 dimensions) and Cohere `rerank-v3.5`, one call per search; neither counts as LLM tokens |
-| **Vector database** | TigerGraph native vector search (HNSW) in the same Savanna workspace as the graph; no external vector store |
-| **Graph backend** | TigerGraph Savanna 4.2.5, graph `OlympicsGraph`: 2,210 events, 2,951 articles, 22,016 passages |
-| **Pipelines** | RAG (hybrid retrieval, 1 LLM call) · GraphRAG (one typed graph operation, 2 calls) · Agentic GraphRAG (ReAct over seven specialists) |
-| **Agentic steps** | 2.31 tool steps and 1.16 LLM calls per question on average (median 2 steps, at most 4); 84 of 100 public questions answered with one LLM call |
-| **Token counting** | LLM tokens as billed by Cohere; graph queries, retrieval and reranking count zero |
-| **Hidden 50** | [`submission/hidden.json`](submission/hidden.json) and [`.csv`](submission/hidden.csv): answers, tokens, latency, citations and agent traces for all three pipelines |
-| **Live demo** | [stellium.philipsimonderock.com](https://stellium.philipsimonderock.com): ask anything, watch the three pipelines answer side by side |
-
----
+- each fact is either **filled** from TigerGraph rows (which carry the documents they came from),
+  **proven absent** by a query that finds nothing, or **not established** by any source;
+- `status` follows from that: all established is `answered`, some is `partial`, none is
+  `not_in_corpus`;
+- `citations` are the documents of the rows that survive into the answer, not everything read;
+- the LLM plans the lookup and, for prose answers only, writes from the evidence the graph
+  returned. It never supplies a value: a validator rejects any number that no evidence states.
 
 ## Results
 
-One model, Cohere `command-a-03-2025`, for every LLM call in every pipeline. Token counts are LLM tokens only; graph queries and retrieval count zero.
+| | Public (50) | Dev (30, own) |
+|---|---:|---:|
+| Accuracy (fact-level, see method) | **97.0%** | **98.1%** |
+| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | 30 / 30 |
+| Citation precision / recall vs gold documents | 0.97 / 0.95 | 0.92 / 0.90 |
+| Answers with a TigerGraph step | 50 / 50 | 30 / 30 |
+| LLM calls per question | 1.38 | 1.47 |
+| Tokens per question | 3,658 | 3,866 |
+| Latency p50 / p95 | 3.2 s / 8.5 s | |
+| Cost for the set | $0.55 | $0.35 |
 
-| Pipeline | Accuracy | 95% CI | Tokens / answer | LLM calls | Latency p50 | Cost / 100 q |
-|---|---:|---:|---:|---:|---:|---:|
-| Agentic GraphRAG | **99%** | 94.5–99.8% | **908** | 1.16 | **1.9 s** | **$0.30** |
-| GraphRAG | **99%** | 94.5–99.8% | 1,056 | 2 | 6.5 s | $0.31 |
-| RAG | 71% | 61–79% | 2,543 | 1 | 1.8 s | $0.64 |
-
-<sub>Agent on commit f75fb5c, GraphRAG on 468fedf, RAG on 2fca5c8 with Cohere Rerank. Neither graph pipeline reranked a single public question, so the reranker change leaves their rows unchanged. Latency includes client-side request pacing. Wilson 95% intervals.</sub>
-
-### By question type
-
-| Type | n | Agentic | GraphRAG | RAG |
-|---|---:|---:|---:|---:|
-| Count: how many events meet a condition | 21 | 21 | 21 | 4 |
-| Lookup: one attribute of one event | 19 | 19 | 19 | 19 |
-| Multi-hop: venue and date to winner | 28 | 27 | 27 | 24 |
-| Ranking: event with the most competitors | 10 | 10 | 10 | 2 |
-| Temporal: winner at the previous Games | 22 | 22 | 22 | 22 |
-
-### Evidence and retrieval
-
-| Pipeline | Gold among answers | Grounded | Hit@1 | MRR | nDCG@5 | Context recall |
-|---|---:|---:|---:|---:|---:|---:|
-| Agentic GraphRAG | 100% | 100% | 0.990 | 0.995 | 0.827 | 100% |
-| GraphRAG | 100% | 100% | 0.990 | 0.995 | 0.827 | 100% |
-| RAG | 71% | 100% | 0.930 | 0.965 | 0.893 | 97% |
-
-| Measure | Meaning |
-|---|---|
-| Gold among answers | The gold answer is in what the pipeline returned, so honest tie reports count |
-| Grounded | Every claimed value appears in an article the pipeline cited |
-| Context recall | The gold answer is stated somewhere in the retrieved articles |
-
-The one graph-pipeline miss, `pub-099`, is undecidable: the women's 30 km cross-country and the men's biathlon relay share the venue and the date the question names, and both articles say so. Both pipelines return both winners instead of guessing. A ranking tie that the corpus does settle (one article restates its count in prose) is now broken on that evidence.
-
-Full method, commits, and caveats: [public benchmark audit](docs/benchmark-audits/public-final-20261002.md) · [Cohere Rerank re-run](docs/benchmark-audits/cohere-rerank-20261003.md)
-
----
-
-## When does a question need an agent?
-
-The hackathon's headline question, answered per question shape: the right choice is the **cheapest pipeline among those with the top accuracy**. The same table, computed live from the published results, is on the [Benchmark page](https://stellium.philipsimonderock.com/?tab=benchmark).
-
-| Question shape | Agentic | GraphRAG | RAG | Right choice |
-|---|---:|---:|---:|---|
-| One attribute of one event | 19/19 · 855 tok | 19/19 · 941 | 19/19 · 2,513 | **Agentic**, 9% fewer tokens than GraphRAG |
-| Winner at the previous Games | 22/22 · 1,341 | 22/22 · 1,023 | 22/22 · 2,547 | GraphRAG: one fixed lookup suffices, so the agent is overkill |
-| Venue and date to the winner | 27/28 · 786 | 27/28 · 919 | 24/28 · 2,522 | **Agentic**, 14% fewer tokens |
-| Count events over a threshold | 21/21 · 747 | 21/21 · 1,418 | 4/21 · 2,580 | **Agentic**, 47% fewer tokens |
-| Event with the most competitors | 10/10 · 733 | 10/10 · 968 | 2/10 · 2,572 | **Agentic**, 24% fewer tokens |
-| Any of the above, reworded | 12/12 · 983 | 12/12 · 1,082 | 5/12 · 2,411 | **Agentic**, 9% fewer tokens |
-| Two steps: rank, then read an attribute | **24/24** · 1,737 | 19/24 · 1,170 | 18/24 · 2,657 | **Agentic, decisive**: the only pipeline at 24/24 |
-| Outside the templates (films, officeholders) | 12/12 · 2,334 | 11/12 · 1,374 | 12/12 · 2,120 | RAG: reranked passages are enough, so the agent is overkill |
-| Nothing in the corpus answers it | 12/12 · 6,034 | 12/12 · 1,730 | 11/12 · 2,623 | GraphRAG declines at under a third of the agent's tokens; the agent is overkill |
-
-**Verdict: the agent is the right choice on 6 of 9 question shapes, decisive on one, and overkill on three.** It is decisive where a question chains two graph steps, since it recognises the event it found as a step and reads the attribute next. It is usually cheaper even where it only ties, because it stops on the first verified graph value instead of reading passages. It is overkill where one fixed lookup suffices, where nothing answers, and outside the templates.
-
-> **Finding.** On the five official templates the agent matches a well-built GraphRAG (99/100 each) at 14% fewer tokens, so an agent need not cost more than a fixed pipeline. Where a question needs two graph steps, it is the only pipeline at 100%.
-
----
+The dev set ([`benchmarks/round2/dev_questions.jsonl`](benchmarks/round2/dev_questions.jsonl))
+was written from the corpus to test generalisation: other sports, athletes, films and governors,
+and the eight LA 2028 source-record scenarios that no public question touches (badge counts vs
+starters, projected vs certified splits, a nationality transfer after the Games, a legacy feed
+that holds one bronze, a time zone mistaken for a delay, a closed equipment query, an unrecorded
+family relationship, a heat-moved final with a stale ticket email). The hidden set was run once,
+at freeze, and only checked for format.
 
 ## Architecture
 
-**Figure 1. STELLIUM architecture: one question, three pipelines, one TigerGraph workspace.** The live console adds a three-token intent check in front, so small talk never starts a pipeline; benchmark runs skip it.
-
 ```mermaid
 flowchart LR
-    Q([Question]) --> I{{Intent check<br/>live console only}}
-    I -->|asks for a fact| RAG & GR & AG
-    I -.->|small talk| W([Greeting, no pipeline])
-
-    subgraph RAG [RAG · 1 LLM call]
-        R1[Vector + BM25 search] --> R2[Rank fusion + reranker] --> R3[Answer]
-    end
-
-    subgraph GR [GraphRAG · 2 LLM calls]
-        G1[Extract lookup] --> G2[One graph operation] --> G3[Answer, checked against graph]
-    end
-
-    subgraph AG [Agentic GraphRAG · stops when verified]
-        O[Orchestrator] -->|tool call| T[Specialists]
-        T -->|observation| O
-        O --> A[Answer + trace]
-    end
-
-    R1 & G2 & T --- TG[(TigerGraph Savanna<br/>events · venues · articles · vectors)]
+  Q[question] --> P["Planner<br/>1 LLM call<br/>tool + typed arguments"]
+  P --> T{tool}
+  T -->|structured| S["Installed GSQL queries<br/>+ code: filter, group,<br/>argmax with ties, distinct,<br/>absence checks"]
+  T -->|text / sources| E["Installed GSQL queries<br/>gather evidence:<br/>article sections, passages,<br/>evidence pack of records"]
+  E --> N["Court notes (code):<br/>authority order, same UTC<br/>moment, republished data"]
+  N --> C["Composer<br/>1 LLM call<br/>asked items + answer"]
+  C --> V["Validator<br/>citations in evidence,<br/>numbers grounded,<br/>status from asked items"]
+  S --> A[answer line + live trace]
+  V --> A
+  TG[(TigerGraph<br/>StelliumR2)] --- S
+  TG --- E
 ```
 
-| | RAG | GraphRAG | Agentic GraphRAG |
-|---|---|---|---|
-| **Plan** | none | fixed: extract, query, answer | adaptive, one step at a time |
-| **Graph use** | vector index | one typed operation | any specialist, in any order |
-| **On failure** | answers anyway | answers anyway | re-plans or reports the ambiguity |
-| **Evidence** | top five passages | graph value + cited article | graph value checked against the source line |
+31 of the 50 public questions need one LLM call (the plan); the rest need a second one to write
+prose. All graph work runs in installed queries, so answering a question sends query names and
+parameters only (4–25 ms per query on the local server).
 
-### Agent specialists
+### How documents become graph data
 
-| Specialist | Job | LLM cost |
+`./build.sh corpus.jsonl` rebuilds the graph from scratch (drop, create, load, install) and
+proves the live vertex and edge counts equal the counts built in memory before it writes
+[`submission/round2/graph_counts.json`](submission/round2/graph_counts.json).
+
+| Document | Parser (corpus text only) | Becomes |
 |---|---|---|
-| Orchestrator | Chooses the next step from the question, evidence, and gaps | 1 call per step |
-| Entity linking | Maps free text to graph events, sports, venues, and dates | 0 |
-| Graph traversal | Venue-and-date multi-hop, previous editions, event attributes | 0 |
-| Aggregation | Counts with exact bounds; rankings with tie detection | 0 |
-| Evidence evaluation | Confirms each value against the cited article | 0 |
-| Document retrieval | Hybrid passage search (TigerGraph vectors + BM25, reranked) when the graph has no answer | 0 |
-| Query generation | Guarded read-only GSQL for questions no tool covers | 0 |
+| Olympic event articles (2,750) | title facets, infobox medals (shared bronzes, team fields, nation-only fields, unawarded medals), participation counts, LA 2028 result tables, titled sections | `Event` → `Games`, `Sport`, `EventSeries`, `Venue`; `Athlete -WON→ Event` (individual medals only); `Noc -MEDAL_FOR→ Event` (every medal); `ResultRow` |
+| Films (549) | directors, release year, budget and gross as ranges with currency | `Film`, `Person -DIRECTED→ Film` |
+| Officeholders (73) | numbered term groups, ordinals ("69th and 71st"), inherited offices flagged | `OfficeTerm`, `Person -HELD→ OfficeTerm`, `Person -SUCCEEDED→ Person` |
+| LA 2028 source records (39) | `Source:` and `Published:` lines with zone → UTC | `SourceRecord -PUBLISHED_BY→ Source`, `-ABOUT→ Event`, `-MENTIONS→ Athlete` |
+| Every document (3,530) | sections split at headings | `Document -HAS_SECTION→ Section` |
 
----
+Source records are read once at build time by one LLM call each (temperature 0, fixed JSON
+schema, cached in [`data/round2/record_extractions.json`](data/round2/record_extractions.json)
+so rebuilds need no model call). The model picks the events from the graph's own LA 2028 list,
+names the athletes, the issuer kind and how final the record says it is, and every stated time.
+Code then converts times to UTC, computes an authority score (finality first, issuer second,
+capped for third parties, never publication time), and checks the event links against the
+athletes the record names. Mentions link only to athletes the event articles already know.
+
+The schema is declared once in [`src/round2/schema.py`](src/round2/schema.py) and that one
+declaration renders the GSQL, validates every upserted row and lists the counted types.
+
+### The tools
+
+| Tool | Installed queries | What code does with the rows |
+|---|---|---|
+| `nation_medal_leader`, `distinct_medal_nations`, `events_won_by_nation`, `repeat_winners` | `medals` | count by nation with ties, distinct nations, a nation's wins, the same athlete winning one event series in several Games |
+| `event_winners` | `medals`, `games_list` | strict event matching per edition; requested years missing from the corpus become `not_in_corpus` items (`partial`) |
+| `participation_trend`, `extreme_event`, `event_fact` | `events` | per-edition values with highest and lowest; extremes with coverage reported; one stated fact |
+| `athlete_medals` | `lookup`, `athlete_record` | careers from individual medal edges; a lone surname resolves only when unique |
+| `films_by_director`, `film_facts` | `lookup`, `films_of`, `film_detail` | year and money filters, including gross-to-budget ratios; a film with no article goes to text search |
+| `succession`, `office_holders` | `lookup`, `succession`, `office_terms` | predecessor/successor paths walked hop by hop, preferring offices the page states; holders by year |
+| `explain_event`, `search_text` | `events`, `event_detail`, `passages` | the event's own sections plus passages elsewhere that mention a name, ranked with BM25 |
+| `source_records` | `events`, `lookup`, `evidence_pack` | the event article and every linked record, most authoritative first, an optional as-of cut-off, court notes |
+
+Event matching is strict on gender and every number (`+100 kg` is not `100 kg`, `4 × 100` is
+not `4 × 400`), and loose on wording (`10 m` = `10 metre`, a mountain bike race is Cycling's
+`Women's cross-country`). A near miss becomes "no such event", never someone else's medal.
+
+### How the agent decides what to do next
+
+1. **Plan.** One LLM call, held to a JSON schema, picks one tool and fills typed arguments. Its
+   prompt lists the tools, the sports read from the graph and examples written about sports,
+   people and films that no public question mentions.
+2. **Execute.** The tool runs its installed queries. Structured tools finish here, with no
+   second LLM call. A film without its own article falls back to text search; text hits on
+   source records hop through `ABOUT` edges to the full evidence pack of their event.
+3. **Weigh.** For records, code computes court notes: the authority order, records stating the
+   same moment in different zones (18:30 PDT and 01:30 UTC the next day), and records whose data
+   copies an earlier record's data (a republished capture is still the provisional capture).
+4. **Compose and validate.** The composer lists each thing the question asks for and whether
+   the evidence establishes it, then answers. Code derives the status from that list, keeps only
+   citations that were in the evidence, and rejects an answer whose numbers appear nowhere in
+   it.
+
+Every step is written to the trace as it runs. TigerGraph steps carry the query, parameters,
+row count and the same start time as the client's query log entry.
+
+## Reproduce
+
+```bash
+cp .env.example .env              # TigerGraph and Cohere keys; local Docker works as is
+./build.sh corpus.jsonl            # ~3.5 min: graph, queries, verified counts
+./run.sh questions_public.jsonl answers_public.jsonl
+./run.sh questions_hidden.jsonl answers_hidden.jsonl
+./ask.sh "Was the LA 2028 men's triathlon final held at the time on the ticket email?"
+uv run python -m src.round2.evaluate --public answers_public.jsonl \
+    --gold questions_public.jsonl --hidden answers_hidden.jsonl --judge \
+    --metrics submission/round2/metrics.json
+```
+
+`./build.sh` starts the pinned TigerGraph 4.2.6 container (`docker-compose.yml`, the same
+release as Savanna) when `TG_HOST` points at this machine; with a Savanna workspace in `.env`
+the same commands run against the cloud. Dependencies are locked in `uv.lock`. Each run writes
+its TigerGraph query log to `logs/` next to the answer file.
+
+## Submission
+
+| Item | Where |
+|---|---|
+| Answers | [`submission/round2/answers_public.jsonl`](submission/round2/answers_public.jsonl), [`submission/round2/answers_hidden.jsonl`](submission/round2/answers_hidden.jsonl) |
+| Metrics | [`submission/round2/metrics.json`](submission/round2/metrics.json) |
+| TigerGraph query logs | [`submission/round2/logs/`](submission/round2/logs/) |
+| Graph counts | [`submission/round2/graph_counts.json`](submission/round2/graph_counts.json) |
+| Code | tag `round2-submission` |
+
+**Accuracy method.** Fact-level F1 against the published answers: a structured answer is
+flattened into facts (each list row is one fact made of all its values), so missing and extra
+items both cost; `not_in_corpus` questions score on status; prose answers are graded by an LLM
+judge against the published answer; a `not_in_corpus` reply to an answerable question scores 0.
+
+## Rules we hold ourselves to
+
+- No regex or rule reads the question: only the planner sees it. Parsing rules read corpus text.
+- No question ids and no answers in the code; a test fails if a question id appears in
+  `src/round2/` ([`tests/test_round2/test_boundaries.py`](tests/test_round2/test_boundaries.py)).
+- The Round 2 system imports nothing from the Round 1 pipelines (same test).
+- Both runs use the same code and settings: temperature 0, seed 2028, `command-a-03-2025`.
 
 ## Engineering
 
-| Area | What was built |
-|---|---|
-| Entity linking | Order-insensitive matching over all 2,210 graph events; "+100 kg" never matches "100 kg" |
-| Honesty | Unsupported answers rejected, ties reported, run stopped if the graph is unavailable |
-| Same-model rule | One locked model per run, with no silent provider fallback |
-| Reproducibility | Each run writes a manifest: commit, model, dataset and corpus SHA-256, settings |
-| Quality gate | pytest, ruff, mypy strict, vulture, bandit, and pip-audit on every push; 85%+ coverage |
-| Cost control | Query-embedding cache, batched prefetch, one rerank call per search, early-stopping agent |
-| Public safety | Daily and per-visitor question caps, admin-only batch endpoint, allowlisted read-only GSQL, same-origin API with a strict CSP, no internal errors shown |
-
-### What the data taught us
-
-| Finding | Fix |
-|---|---|
-| LLM-written GSQL reached 76% | Typed graph tools reach 98% |
-| TigerGraph `ACCUM` lists drop `ORDER BY` order | Rankings read stored counts directly |
-| 26 events had a wrong or missing Games year | Article title made authoritative; live graph reconciled |
-| One infobox lists 41,000,000 competitors | Prose value used only when it confirms a zero-padded count |
-
----
-
-## Quickstart
-
-```bash
-uv sync --extra dev
-cp .env.example .env      # TigerGraph and Cohere credentials
-
-uv run pytest             # full test suite, no network
-
-uv run python -m src.evaluate --provider cohere --pipeline all \
-  --dataset hackathon-resources/questions/eval_public.jsonl \
-  --output results/public.jsonl --resume
-
-uv run python scripts/summarize_results.py results/public.jsonl \
-  --dataset hackathon-resources/questions/eval_public.jsonl
-
-uv run uvicorn src.api.main:app --port 8000   # API
-
-cd web && npm ci && npm run dev                # console at http://localhost:5173
-```
-
-Links: `?tab=benchmark` and `?tab=docs` open those pages; `?q=<question>` asks all three pipelines on load.
-
-| Tool | Purpose |
-|---|---|
-| `scripts/export_submission.py` | Hidden-set JSON and CSV: answers, tokens, latency, citations, traces |
-| `scripts/summarize_results.py` | Accuracy, retrieval, grounding, latency, and cost tables |
-| `scripts/reconcile_graph_attributes.py` | Diff or repair live graph attributes against the parser |
-| `scripts/export_event_catalog.py` | Saved event catalog that draws the canvas and docs counts while TigerGraph is offline |
-| `scripts/oracle_check.py` | Independent corpus oracle for the hidden set (no pipeline imports it) |
-| `scripts/build_robustness_sets.py` | Unanswerable and off-template sets, generated from the corpus |
-| `--provider offline` | Mock graph with no network, for CI smoke runs |
-
----
-
-## Repository
-
-| Path | Contents |
-|---|---|
-| `src/pipelines/` | `rag.py`, `graphrag.py`, `agentic.py`, `toolkit.py` |
-| `src/linking/` | Graph-loaded entity linker |
-| `src/graph/` | TigerGraph client, schema, compiled queries |
-| `src/coprocessor/` | BM25, rank fusion, Cohere Rerank client |
-| `src/evaluate.py` | Benchmark runner and metrics |
-| `src/api/` | FastAPI service, graph-view projections for the canvas |
-| `web/` | React console: graph canvas, three-way answers, agent trace, benchmark and docs pages |
-| `benchmarks/` | Paraphrased, two-step, unanswerable and off-template question sets |
-| `docs/benchmark-audits/` | Every measured run, with caveats |
-| `tests/` | Unit, contract, chaos, security, and API tests |
-
----
-
-## Deploy
-
-| Part | Where | How |
-|---|---|---|
-| API | Render (free web service) | `render.yaml` + `Dockerfile`; set TigerGraph and Cohere secrets in the dashboard |
-| Console | Netlify | Base directory `web`; `web/netlify.toml` builds it and proxies `/api` to the API, so there is no CORS |
-| Keep-alive | API + external cron | The API reads the graph every 5 minutes while it runs (`STELLIUM_GRAPH_KEEPALIVE_S`); an external cron (for example cron-job.org) calls `/health?deep=true` every 10 minutes so the API itself never sleeps |
-| Limits | API | Live questions capped per day (`STELLIUM_DAILY_QUESTION_CAP`) and per visitor per hour (`STELLIUM_CLIENT_HOURLY_CAP`); batch evaluation needs `STELLIUM_ADMIN_TOKEN` |
-
----
+- `src/round2/`: 30 modules, strict mypy, ruff, vulture and bandit clean;
+  `tests/test_round2/`: 210 tests, including scripted TigerGraph and LLM stubs for every tool.
+- Experiments that did not ship, measured on public and dev: optional planner arguments
+  (−10 points: the model drops ones it needs), a compressed planner prompt (−4 to −8),
+  `command-r-08-2024` as planner (−6, and slower). Court notes computed in code added +3 to +8.
 
 ## Limitations
 
-| Limitation | Effect |
-|---|---|
-| One gold string per question | Honest tie reports score zero on exact match (2 public questions) |
-| Client-side request pacing | Pipelines with more LLM calls look slower |
-| Template-shaped benchmark | Passage search and generated GSQL are rarely exercised |
-| Round 2 conflict handling | Schema and resolver exist, not yet wired into evidence evaluation |
+- Prose answers vary in wording between runs (facts, status, citations and trace shape held
+  across repeated runs: 50/50 status, 50/50 trace shape).
+- Team medals in flattened infobox fields are credited to the nation, never to an athlete.
+- One public question (r2-pub-048) is still answered where the key expects `partial`.
 
----
+Round 1 (submitted 3 October 2026): [`docs/round1/README.md`](docs/round1/README.md), tag
+`round1-final`.
 
 ## License
 
-Code: [MIT](LICENSE). The corpus and question sets in `hackathon-resources/` were provided by the hackathon organisers; the corpus is derived from English Wikipedia and licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+MIT
