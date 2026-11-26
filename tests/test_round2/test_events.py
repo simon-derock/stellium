@@ -102,6 +102,23 @@ def test_non_event_documents_are_skipped() -> None:
     assert parse_event(_doc("Some list", "[Infobox Olympic event]\n  games: 2016\n\nx")) is None
 
 
+def test_nation_only_fields_are_team_medals_and_unawarded_medals_are_facts() -> None:
+    text = (
+        "[Infobox Olympic event]\n"
+        "  gold: FRA (2nd title)\n"
+        "  silver: Petr Novak\n  silverNOC: CZE\n"
+        "  bronze: not awarded\n"
+        "\nBody."
+    )
+    event = parse_event(_doc("Volleyball at the 2024 Summer Olympics – Men's tournament", text))
+    assert event is not None
+    assert [(medal.colour, medal.noc, medal.team) for medal in event.medals] == [
+        ("gold", "FRA", True),
+        ("silver", "CZE", False),
+    ]
+    assert event.unawarded == ("bronze: not awarded",)
+
+
 def test_team_tournaments_read_placings_as_medals() -> None:
     text = (
         "[Infobox international football competition]\n"

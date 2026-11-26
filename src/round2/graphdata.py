@@ -138,6 +138,7 @@ def _add_event(graph: GraphData, event: EventDoc) -> None:
         win_value=event.win_value or "",
         is_team=event.is_team,
         synthetic=event.synthetic,
+        unawarded=list(event.unawarded),
     )
     graph.edge("DESCRIBED_IN", node, ("Document", event.doc_id))
     games = graph.vertex(

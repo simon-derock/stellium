@@ -67,7 +67,8 @@ VERTICES: tuple[VertexType, ...] = (
         _attrs(
             "name STRING, sport STRING, year INT, season STRING, gender STRING,"
             " numbers LIST<STRING>, competitors INT, nations INT, venue STRING,"
-            " dates STRING, win_value STRING, is_team BOOL, synthetic BOOL"
+            " dates STRING, win_value STRING, is_team BOOL, synthetic BOOL,"
+            " unawarded LIST<STRING>"
         ),
     ),
     VertexType("Athlete", "athlete_id", _attrs("name STRING")),

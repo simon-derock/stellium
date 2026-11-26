@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from src.round2.corpus import Doc
@@ -26,6 +27,10 @@ _PLACE_KEYS = (
 )
 # "CAN", "23 CMR" (an under-23 squad): the NOC code a tournament field credits.
 _TEAM_CODE = re.compile(r"^(?:\d+ )?(?P<code>[A-Z]{3})$")
+# A medal field holding only a nation: "CAN", "FRA (2nd title)".
+_NATION_ONLY = re.compile(r"^(?P<code>[A-Z]{3})(?: \([^)]*\))?$")
+# Medal fields that state no medal went to anyone ("vacant", "not awarded").
+_UNAWARDED = ("vacant", "not awarded")
 _MAX_SHARED = 3
 _RESULTS_HEADING = "Results table"
 
@@ -65,6 +70,8 @@ class EventDoc:
     is_team: bool
     synthetic: bool
     medals: tuple[Medal, ...]
+    # "bronze: not awarded", "gold: vacant": a stated fact, never an athlete.
+    unawarded: tuple[str, ...]
     results: tuple[ResultRow, ...]
     sections: tuple[Section, ...]
 
@@ -109,15 +116,33 @@ def _noc_for(box: Infobox, colour: str, index: int) -> str | None:
     return box.get(f"{colour}NOC{index}") or box.get(f"{colour}{index}NOC")
 
 
-def _medals(box: Infobox) -> tuple[Medal, ...]:
-    medals: list[Medal] = []
+def _medal_fields(box: Infobox) -> Iterator[tuple[str, int, str]]:
     for colour in _COLOURS:
         for index in range(1, _MAX_SHARED + 1):
-            athlete = box.get(colour if index == 1 else f"{colour}{index}")
-            if athlete:
-                medals.append(
-                    Medal(colour, athlete, _noc_for(box, colour, index), is_team_field(athlete))
-                )
+            holder = box.get(colour if index == 1 else f"{colour}{index}")
+            if holder:
+                yield colour, index, holder
+
+
+def _unawarded(box: Infobox) -> tuple[str, ...]:
+    return tuple(
+        f"{colour}: {holder}"
+        for colour, _, holder in _medal_fields(box)
+        if holder.casefold().startswith(_UNAWARDED)
+    )
+
+
+def _medals(box: Infobox) -> tuple[Medal, ...]:
+    medals: list[Medal] = []
+    for colour, index, holder in _medal_fields(box):
+        if holder.casefold().startswith(_UNAWARDED):
+            continue
+        nation = _NATION_ONLY.match(holder)
+        if nation:
+            medals.append(Medal(colour, holder, nation.group("code"), True))
+        else:
+            noc = _noc_for(box, colour, index)
+            medals.append(Medal(colour, holder, noc, is_team_field(holder)))
     return tuple(medals) or _place_medals(box)
 
 
@@ -186,6 +211,7 @@ def parse_event(doc: Doc) -> EventDoc | None:
         is_team=box.get("teams") is not None or any(medal.team for medal in medals),
         synthetic=doc.synthetic,
         medals=medals,
+        unawarded=_unawarded(box),
         results=parse_results_table(table) if doc.synthetic else (),
         sections=sections,
     )
