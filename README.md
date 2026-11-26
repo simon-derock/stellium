@@ -135,6 +135,9 @@ row count and the same start time as the client's query log entry.
 
 ## Reproduce
 
+Needs [uv](https://docs.astral.sh/uv/) (installs the locked environment, Python 3.12+) and Docker
+(for the local TigerGraph), or a TigerGraph Savanna workspace instead of Docker.
+
 ```bash
 cp .env.example .env              # TigerGraph and Cohere keys; local Docker works as is
 ./build.sh corpus.jsonl            # ~3.5 min: graph, queries, verified counts
