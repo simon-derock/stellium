@@ -2,7 +2,8 @@
 # articles (attributes, medals, results, sections) and every source record linked to them, either
 # directly (ABOUT), through a named athlete (MENTIONS), or through an athlete who competed in the
 # event (event -> athlete -> record, two hops), each with its issuer and reading. Records found
-# by a text search (record_ids) bring in the events they are about.
+# by a text search (record_ids) bring in the events they are about, and named athletes bring in
+# the LA 2028 events they competed in when no event was given.
 CREATE OR REPLACE QUERY evidence_pack(SET<STRING> event_ids, SET<STRING> athlete_ids, SET<STRING> record_ids) FOR GRAPH StelliumR2 SYNTAX v2 {
   TYPEDEF TUPLE<STRING event_id, STRING colour, INT slot, STRING noc, STRING holder, BOOL team> MedalRow;
   TYPEDEF TUPLE<STRING event_id, INT place, STRING status, STRING athlete, STRING noc, STRING mark> ResultTuple;
@@ -13,10 +14,15 @@ CREATE OR REPLACE QUERY evidence_pack(SET<STRING> event_ids, SET<STRING> athlete
   SetAccum<STRING> @via;
   SumAccum<STRING> @source;
   seeds = to_vertex_set(record_ids, "SourceRecord");
+  named = to_vertex_set(athlete_ids, "Athlete");
   events = to_vertex_set(event_ids, "Event");
   pointed = SELECT e FROM seeds:r -(ABOUT>)- Event:e;
   events = events UNION pointed;
-  named = to_vertex_set(athlete_ids, "Athlete");
+  won = SELECT e FROM named:a -(WON>)- Event:e WHERE e.synthetic;
+  ran = SELECT e FROM named:a -(ACHIEVED>)- ResultRow:x -(reverse_HAS_RESULT>)- Event:e WHERE e.synthetic;
+  IF events.size() == 0 THEN
+    events = won UNION ran;
+  END;
   nations = SELECT n FROM events:e -(reverse_MEDAL_FOR>:m)- Noc:n
             ACCUM @@medals += MedalRow(e.event_id, m.colour, m.slot, n.code, m.holder, m.team);
   rows = SELECT r FROM events:e -(HAS_RESULT>)- ResultRow:r
