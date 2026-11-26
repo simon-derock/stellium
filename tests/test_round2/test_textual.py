@@ -9,6 +9,7 @@ from src.round2.textual import (
     Evidence,
     as_of_limit,
     compose,
+    court_notes,
     ground,
     rank,
     search_text,
@@ -213,3 +214,55 @@ def test_text_hits_on_records_hop_to_their_evidence_pack() -> None:
     outcome = search_text(tracer, Args(mention="newsletter"), "Why 42?", "m")
     assert seen[0]["record_ids"] == ["S9"]
     assert outcome.citations == ("S9",)
+
+
+def _note_record(
+    doc_id: str, authority: int, published: str, *, as_of: str = "", times: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    record = _record(doc_id, doc_id, published, authority)
+    record["attributes"] |= {
+        "published_utc": published,
+        "data_as_of_utc": as_of,
+        "times": list(times),
+        "finality": "f",
+    }
+    return record
+
+
+def test_court_notes_rank_and_find_same_moments_and_copies() -> None:
+    records = [
+        _note_record("S11", 22, "2028-07-24 04:09", as_of="2028-07-24 04:07"),
+        _note_record("S31", 63, "2028-07-24 05:15"),
+        _note_record("S16", 0, "2028-07-24 18:40", as_of="2028-07-24 04:07"),
+        _note_record("S26", 42, "2028-07-15 23:00", times=("18:30 PDT = 2028-07-16 01:30 UTC",)),
+        _note_record(
+            "S15",
+            21,
+            "2028-07-15 23:10",
+            times=("01:30 UTC = 2028-07-16 01:30 UTC", "15 July = 2028-07-15 00:00 UTC"),
+        ),
+    ]
+    notes = court_notes(records).splitlines()
+    assert notes[0].startswith("Authority order: S31 (f, 63) > S26 (f, 42) > S11")
+    assert "Same moment 2028-07-16 01:30 UTC is stated by S15, S26." in notes
+    assert "S16 carries data as of 2028-07-24 04:07 UTC, the data S11 published first." in notes
+    assert not any("00:00" in line for line in notes)
+    assert court_notes([]) == ""
+
+
+def test_notices_and_duplicate_tables_are_left_out_of_evidence() -> None:
+    from src.round2.textual import _section_evidence
+    from src.round2.tools import event_rows
+
+    events = {row.event_id: row for row in event_rows([event("E1", "Men's sabre", 2028)])}
+    sections = [
+        {
+            "doc_id": "E1",
+            "position": 0,
+            "heading": "",
+            "body": "[Synthetic document: fictional.]  The sabre was held.",
+        },
+        {"doc_id": "E1", "position": 1, "heading": "Results table", "body": "Rank | Athlete"},
+    ]
+    evidence = _section_evidence(events, sections)
+    assert [item.text for item in evidence] == ["The sabre was held."]
