@@ -1,0 +1,8 @@
+# What the planner may name: every sport and every Games edition in the graph, read once per run
+# so the planner picks sport names exactly as the corpus spells them.
+CREATE OR REPLACE QUERY catalog() FOR GRAPH StelliumR2 SYNTAX v2 {
+  sports = {Sport.*};
+  games = {Games.*};
+  PRINT sports[sports.name AS name] AS sports;
+  PRINT games[games.year AS year, games.season AS season] AS games;
+}

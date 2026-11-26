@@ -1,0 +1,39 @@
+# Everything the corpus holds about LA 2028 events and athletes, for weighing sources: the event
+# articles (attributes, medals, results, sections) and every source record linked to them, either
+# directly (ABOUT), through a named athlete (MENTIONS), or through an athlete who competed in the
+# event (event -> athlete -> record, two hops), each with its issuer and reading. Records found
+# by a text search (record_ids) bring in the events they are about.
+CREATE OR REPLACE QUERY evidence_pack(SET<STRING> event_ids, SET<STRING> athlete_ids, SET<STRING> record_ids) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING event_id, STRING colour, INT slot, STRING noc, STRING holder, BOOL team> MedalRow;
+  TYPEDEF TUPLE<STRING event_id, INT place, STRING status, STRING athlete, STRING noc, STRING mark> ResultTuple;
+  TYPEDEF TUPLE<STRING doc_id, INT position, STRING heading, STRING body> SectionRow;
+  ListAccum<MedalRow> @@medals;
+  ListAccum<ResultTuple> @@results;
+  ListAccum<SectionRow> @@sections;
+  SetAccum<STRING> @via;
+  SumAccum<STRING> @source;
+  seeds = to_vertex_set(record_ids, "SourceRecord");
+  events = to_vertex_set(event_ids, "Event");
+  pointed = SELECT e FROM seeds:r -(ABOUT>)- Event:e;
+  events = events UNION pointed;
+  named = to_vertex_set(athlete_ids, "Athlete");
+  nations = SELECT n FROM events:e -(reverse_MEDAL_FOR>:m)- Noc:n
+            ACCUM @@medals += MedalRow(e.event_id, m.colour, m.slot, n.code, m.holder, m.team);
+  rows = SELECT r FROM events:e -(HAS_RESULT>)- ResultRow:r
+         ACCUM @@results += ResultTuple(e.event_id, r.place, r.status, r.athlete, r.noc, r.mark);
+  texts = SELECT s FROM events:e -(DESCRIBED_IN>)- Document:d -(HAS_SECTION>)- Section:s
+          ACCUM @@sections += SectionRow(d.doc_id, s.position, s.heading, s.body);
+  direct = SELECT r FROM events:e -(reverse_ABOUT>)- SourceRecord:r ACCUM r.@via += "about";
+  medallists = SELECT a FROM events:e -(reverse_WON>)- Athlete:a;
+  entrants = SELECT a FROM events:e -(HAS_RESULT>)- ResultRow:x -(reverse_ACHIEVED>)- Athlete:a;
+  people = named UNION medallists UNION entrants;
+  mentioned = SELECT r FROM people:a -(reverse_MENTIONS>)- SourceRecord:r
+              ACCUM r.@via += a.name;
+  records = direct UNION mentioned;
+  records = SELECT r FROM records:r -(PUBLISHED_BY>)- Source:s ACCUM r.@source = s.name;
+  PRINT events AS events;
+  PRINT @@medals AS medals;
+  PRINT @@results AS results;
+  PRINT @@sections AS sections;
+  PRINT records AS records;
+}
