@@ -51,14 +51,18 @@ def words_in(name: str) -> frozenset[str]:
     return frozenset(words)
 
 
-def match_score(query: str, candidate: str, gender: str | None = None) -> float | None:
-    # None when the two cannot be the same event; otherwise word overlap in (0, 1].
+def match_score(
+    query: str, candidate: str, gender: str | None = None, sport: str | None = None
+) -> float | None:
+    # None when the two cannot be the same event; otherwise word overlap in (0, 1]. The sport's
+    # own words are ignored on both sides: "men's triathlon" is the triathlon event "Men's".
     wanted_gender = gender or gender_of(query)
     if wanted_gender and gender_of(candidate) != wanted_gender:
         return None
     if numbers_in(query) != numbers_in(candidate):
         return None
-    wanted, offered = words_in(query), words_in(candidate)
+    ignored = words_in(sport) if sport else frozenset()
+    wanted, offered = words_in(query) - ignored, words_in(candidate) - ignored
     if not wanted and not offered:
         return 1.0
     shared = len(wanted & offered)
@@ -73,13 +77,16 @@ def match_score(query: str, candidate: str, gender: str | None = None) -> float 
 
 
 def best_matches(
-    query: str, candidates: Iterable[tuple[str, str]], gender: str | None = None
+    query: str,
+    candidates: Iterable[tuple[str, str]],
+    gender: str | None = None,
+    sport: str | None = None,
 ) -> list[tuple[str, str, float]]:
     # (id, name) pairs scoring as well as the best one; ties are kept for the caller to group.
     scored = [
         (candidate_id, name, score)
         for candidate_id, name in candidates
-        if (score := match_score(query, name, gender)) is not None
+        if (score := match_score(query, name, gender, sport)) is not None
     ]
     if not scored:
         return []
