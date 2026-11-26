@@ -500,7 +500,7 @@ def source_records(tracer: Tracer, args: Args, question: str, model: str) -> Out
     athletes = _resolve_name(tracer, args.athlete, "Athlete") if args.athlete else []
     if not editions and not athletes:
         return search_text(tracer, args, question, model)
-    subject = editions[0].name if editions else str(athletes[0]["name"])
+    subject = f"{editions[0].sport} {editions[0].name}" if editions else str(athletes[0]["name"])
     params = {
         "event_ids": [row.event_id for row in editions],
         "athlete_ids": [str(row["id"]) for row in athletes],
