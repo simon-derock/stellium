@@ -35,6 +35,9 @@ from src.round2.trace import Tracer
 _EVIDENCE_CHARS = 7_000
 _MAX_PASSAGES = 8
 _WORD = re.compile(r"[a-z0-9]+")
+# Every LA 2028 article opens with the same synthetic-document notice; it carries no facts.
+_NOTICE = re.compile(r"\[Synthetic document:[^\]]*\]\s*")
+_RESULTS_HEADING = "Results table"
 _NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
 _STOP = frozenset(
     "a an the of in on at to for and or was were is are did does do why how what who which "
@@ -123,8 +126,10 @@ Return JSON:
   name, a time) that the evidence does not establish, the status is not_in_corpus even if you
   can say why it is unknown; put that reason in explanation. A yes/no or why question that the
   evidence lets you reason about is answered.
-- answer: one or two short sentences with the facts asked for, names and numbers exactly as the
-  evidence gives them; say clearly what is missing when partial. null when not_in_corpus.
+- answer: the facts asked for in at most three sentences, names, numbers and times exactly as
+  the evidence gives them. For a yes/no or which-source-is-right question: the verdict first,
+  then what the deciding evidence says (which source, what time), then why the others differ.
+  Say clearly what is missing when partial. null when not_in_corpus.
 - citations: the [ids] of every evidence item your answer relies on or discusses (including
   each record you compare or dismiss), and no others.
 - explanation: one sentence on which evidence decided it.
@@ -206,11 +211,14 @@ def compose(
     model: str,
     sources: bool,
     gathered: str,
+    notes: str = "",
 ) -> Outcome:
     if not evidence:
         return nothing(f"{gathered} The graph returned no evidence for this question.")
     rules = _RULES + (_SOURCE_RULES if sources else "")
     body = "\n\n".join(item.render() for item in evidence)
+    if notes:
+        body = f"Court notes (computed in code from the records):\n{notes}\n\n{body}"
     result = tracer.llm(
         "llm_answer",
         [
@@ -261,7 +269,10 @@ def _section_evidence(
             f"{event.sport} {event.year} {event.season} – {event.name}" if event else row["doc_id"]
         )
         heading = str(row["heading"]) or "Introduction"
-        text = str(row["body"]).strip()
+        # The results table is already given row by row in the event's facts.
+        if heading == _RESULTS_HEADING:
+            continue
+        text = _NOTICE.sub("", str(row["body"])).strip()
         if text:
             out.append(Evidence(str(row["doc_id"]), f"{title} – {heading}", text))
     return out
@@ -406,6 +417,46 @@ def _authority(item: Evidence) -> int:
     return int(found.group(1)) if found else -1
 
 
+_STATED_UTC = re.compile(r"= (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC$")
+
+
+def court_notes(records: Sequence[Mapping[str, Any]]) -> str:
+    # Deterministic reasoning aids the composer would otherwise do in its head: the authority
+    # order, records that state one moment in different zones, and records whose data is a
+    # copy of another record's data (a republication, whatever its own publication date).
+    rows = [(str(vertex["v_id"]), vertex["attributes"]) for vertex in records]
+    if not rows:
+        return ""
+    ranked = sorted(rows, key=lambda row: (-int(row[1]["authority"]), row[0]))
+    lines = [
+        "Authority order: "
+        + " > ".join(f"{doc} ({attrs['finality']}, {attrs['authority']})" for doc, attrs in ranked)
+    ]
+    moments: dict[str, set[str]] = {}
+    for doc, attrs in rows:
+        for stated in attrs.get("times") or []:
+            found = _STATED_UTC.search(str(stated))
+            if found and not found.group(1).endswith("00:00"):
+                moments.setdefault(found.group(1), set()).add(doc)
+    for moment, docs in sorted(moments.items()):
+        if len(docs) > 1:
+            lines.append(f"Same moment {moment} UTC is stated by {', '.join(sorted(docs))}.")
+    for doc, attrs in rows:
+        as_of = str(attrs.get("data_as_of_utc") or "")
+        if not as_of:
+            continue
+        for other, theirs in rows:
+            same = as_of in (
+                str(theirs.get("data_as_of_utc") or ""),
+                str(theirs["published_utc"])[:16],
+            )
+            if other != doc and same and str(attrs["published_utc"]) > str(theirs["published_utc"]):
+                lines.append(
+                    f"{doc} carries data as of {as_of} UTC, the data {other} published first."
+                )
+    return "\n".join(lines)
+
+
 def _record_evidence(records: Iterable[Mapping[str, Any]]) -> list[tuple[str, Evidence]]:
     out = []
     for vertex in records:
@@ -498,4 +549,10 @@ def _weigh_sources(
         + "."
     )
     chosen = within_budget(evidence, _EVIDENCE_CHARS + 3_000)
-    return compose(tracer, question, chosen, model=model, sources=True, gathered=summary)
+    chosen_ids = {item.doc_id for item in chosen}
+    notes = court_notes(
+        [vertex for vertex in printed[4]["records"] if str(vertex["v_id"]) in chosen_ids]
+    )
+    return compose(
+        tracer, question, chosen, model=model, sources=True, gathered=summary, notes=notes
+    )
