@@ -23,7 +23,12 @@ from src.credentials import (
 )
 
 CHAT_URL = "https://api.cohere.com/v2/chat"
+EMBED_URL = "https://api.cohere.com/v2/embed"
 DEFAULT_MODEL = "command-a-03-2025"
+# embed-v4.0 is trained Matryoshka-style, so a 512-d prefix keeps most of its retrieval quality
+# at half the storage and HNSW cost of the full 1,024-d vector.
+EMBED_MODEL = "embed-v4.0"
+EMBED_DIMENSION = 512
 SEED = 2028
 # USD per million tokens (input, output), from Cohere's published price list.
 PRICES: Mapping[str, tuple[float, float]] = {
@@ -31,6 +36,7 @@ PRICES: Mapping[str, tuple[float, float]] = {
     "command-r-plus-08-2024": (2.50, 10.00),
     "command-r-08-2024": (0.15, 0.60),
     "command-r7b-12-2024": (0.0375, 0.15),
+    "embed-v4.0": (0.12, 0.0),
 }
 _RETRY_ELSEWHERE = frozenset({429, 500, 502, 503, 504})
 _MAX_ATTEMPTS = 12
@@ -53,6 +59,18 @@ class LlmResult:
     @property
     def cost_usd(self) -> float:
         return cost_usd(self.model, self.input_tokens, self.output_tokens)
+
+
+@dataclass(frozen=True, slots=True)
+class EmbedResult:
+    vectors: list[list[float]]
+    input_tokens: int
+    ms: int
+    model: str
+
+    @property
+    def cost_usd(self) -> float:
+        return cost_usd(self.model, self.input_tokens, 0)
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
@@ -134,18 +152,73 @@ class CohereChat:
         if schema is not None:
             payload["response_format"] = {"type": "json_object", "json_schema": dict(schema)}
         started = time.perf_counter()
+        alias, body = self._post(CHAT_URL, payload, "chat")
+        text = _text_of(body)
+        data: Any = None
+        if schema is not None:
+            try:
+                data = json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise LlmError(f"model returned invalid JSON: {text[:200]}") from exc
+        input_tokens, output_tokens = _tokens(body)
+        return LlmResult(
+            text=text,
+            data=data,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            ms=round((time.perf_counter() - started) * 1000),
+            model=model,
+            key_alias=alias,
+        )
+
+    def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        input_type: str,
+        model: str = EMBED_MODEL,
+        dimension: int = EMBED_DIMENSION,
+        patient: bool = False,
+    ) -> EmbedResult:
+        # One request of at most 96 texts; input_type is search_document or search_query. A
+        # bulk build is patient: when every key is throttled it waits out the rate window.
+        payload = {
+            "model": model,
+            "input_type": input_type,
+            "embedding_types": ["float"],
+            "output_dimension": dimension,
+            "truncate": "END",
+            "texts": list(texts),
+        }
+        started = time.perf_counter()
+        _, body = self._post(EMBED_URL, payload, "embed", patient=patient)
+        vectors = (body.get("embeddings") or {}).get("float") or []
+        if len(vectors) != len(texts):
+            raise LlmError(f"Cohere embed returned {len(vectors)} vectors for {len(texts)} texts")
+        billed = (body.get("meta") or {}).get("billed_units") or {}
+        return EmbedResult(
+            vectors=[[float(x) for x in vector] for vector in vectors],
+            input_tokens=int(billed.get("input_tokens") or 0),
+            ms=round((time.perf_counter() - started) * 1000),
+            model=model,
+        )
+
+    def _post(
+        self, url: str, payload: Mapping[str, Any], kind: str, *, patient: bool = False
+    ) -> tuple[str, Any]:
         last = "no attempt"
-        for attempt in range(_MAX_ATTEMPTS):
+        attempts = _MAX_ATTEMPTS * (5 if patient else 1)
+        for attempt in range(attempts):
             alias, key = self._next_key()
             try:
                 response = self._http.post(
-                    CHAT_URL, json=payload, headers={"Authorization": f"Bearer {key}"}
+                    url, json=dict(payload), headers={"Authorization": f"Bearer {key}"}
                 )
             except httpx.TransportError as exc:
                 last = type(exc).__name__
                 rest_key(key, 10.0)
                 continue
-            record_key_call(key, "chat", response.status_code, response.headers)
+            record_key_call(key, kind, response.status_code, response.headers)
             if is_monthly_cap(response.status_code, response.text) or response.status_code in (
                 401,
                 403,
@@ -158,27 +231,9 @@ class CohereChat:
                 last = f"HTTP {response.status_code}"
                 # Every key throttled at once: wait for the per-minute window to move on.
                 if attempt + 1 >= max(1, live_key_count()):
-                    self._sleep(min(2.0 * (attempt + 1), 15.0))
+                    self._sleep(60.0 if patient else min(2.0 * (attempt + 1), 15.0))
                 continue
             if response.status_code != 200:
                 raise LlmError(f"Cohere HTTP {response.status_code}: {response.text[:200]}")
-            body = response.json()
-            text = _text_of(body)
-            data: Any = None
-            if schema is not None:
-                try:
-                    data = json.loads(text)
-                except json.JSONDecodeError as exc:
-                    raise LlmError(f"model returned invalid JSON: {text[:200]}") from exc
-            input_tokens, output_tokens = _tokens(body)
-            return LlmResult(
-                text=text,
-                data=data,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                ms=round((time.perf_counter() - started) * 1000),
-                model=model,
-                key_alias=alias,
-            )
-        raise LlmError(f"Cohere chat failed after {_MAX_ATTEMPTS} attempts ({last})")
-
+            return alias, response.json()
+        raise LlmError(f"Cohere {kind} failed after {attempts} attempts ({last})")
