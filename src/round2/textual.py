@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from rank_bm25 import BM25Okapi
+from rank_bm25 import BM25Plus
 
 from src.round2.plan import Args
 from src.round2.text import fold
@@ -66,7 +66,9 @@ def rank(evidence: Sequence[Evidence], terms: Sequence[str], keep: int) -> list[
     if len(evidence) <= 1 or not terms:
         return list(evidence)[:keep]
     corpus = [_WORD.findall(fold(f"{item.label} {item.text}")) or ["_"] for item in evidence]
-    scores = BM25Okapi(corpus).get_scores(list(terms))
+    # BM25Plus keeps IDF positive on small sets, where BM25Okapi scores a term found in half
+    # the passages as zero.
+    scores = BM25Plus(corpus).get_scores(list(terms))
     order = sorted(range(len(evidence)), key=lambda index: (-scores[index], index))
     return [evidence[index] for index in order[:keep]]
 
