@@ -6,11 +6,13 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from src.round2.corpus import Doc
 from src.round2.events import EventDoc, parse_event
+from src.round2.extract import RecordFacts
 from src.round2.films import Film, Money, parse_film
 from src.round2.infobox import split_box
 from src.round2.offices import OfficeTerm, parse_offices
@@ -21,6 +23,8 @@ from src.round2.text import fold
 
 Value = str | int | float | bool | list[str]
 _DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+# A record whose named athletes point elsewhere is re-linked only to a handful of events.
+_MAX_INFERRED_EVENTS = 2
 # "James Martin (politician)" -> "James Martin"
 _DISAMBIGUATION = re.compile(r"\s*\([^)]*\)$")
 
@@ -303,7 +307,7 @@ def _add_term(graph: GraphData, term: OfficeTerm, people: People) -> None:
         )
 
 
-def _add_record(graph: GraphData, record: SourceRecord) -> None:
+def _add_record(graph: GraphData, record: SourceRecord, facts: RecordFacts | None) -> None:
     node = ("SourceRecord", record.doc_id)
     graph.vertex(
         "SourceRecord",
@@ -314,20 +318,70 @@ def _add_record(graph: GraphData, record: SourceRecord) -> None:
         utc_offset_minutes=record.utc_offset_minutes,
         published_utc=record.published_utc.strftime(_DATETIME_FORMAT),
         body=record.body,
+        issuer_kind=facts.issuer_kind if facts else "",
+        finality=facts.finality if facts else "",
+        authority=facts.authority if facts else UNKNOWN_NUMBER,
+        data_as_of_utc=facts.data_as_of_utc if facts else "",
+        effective_utc=facts.effective_utc if facts else "",
+        times=[f"{time.text} = {time.utc} UTC" for time in facts.times] if facts else [],
+        named=list(facts.athletes) if facts else [],
     )
     graph.edge("DESCRIBED_IN", node, ("Document", record.doc_id))
     source = graph.vertex("Source", fold(record.source), name=record.source)
     graph.edge("PUBLISHED_BY", node, ("Source", source))
 
 
-def build_graph(docs: Iterable[Doc]) -> GraphData:
+def _synthetic_events_by_athlete(graph: GraphData) -> dict[str, set[str]]:
+    # LA 2028 events each athlete won a medal in or has a result row for.
+    synthetic = {
+        event_id
+        for event_id, attrs in graph.vertices.get("Event", {}).items()
+        if attrs["synthetic"]
+    }
+    owner = {
+        row.target_id: row.source_id for row in graph.edges.values() if row.kind == "HAS_RESULT"
+    }
+    events: dict[str, set[str]] = {}
+    for row in graph.edges.values():
+        if row.kind == "WON" and row.target_id in synthetic:
+            events.setdefault(row.source_id, set()).add(row.target_id)
+        elif row.kind == "ACHIEVED" and owner.get(row.target_id) in synthetic:
+            events.setdefault(row.source_id, set()).add(owner[row.target_id])
+    return events
+
+
+def link_records(graph: GraphData, facts: Mapping[str, RecordFacts]) -> None:
+    # The model's event choice must agree with the athletes the record names: when the named
+    # athletes all compete elsewhere, the record is about their event. Mentions link only to
+    # athletes the event articles already know; other names stay text on the record.
+    by_athlete = _synthetic_events_by_athlete(graph)
+    athletes = graph.vertices.get("Athlete", {})
+    for doc_id, record in sorted(facts.items()):
+        if doc_id not in graph.vertices.get("SourceRecord", {}):
+            continue
+        known = sorted({fold(name) for name in record.athletes} & set(athletes))
+        votes = Counter(event for athlete in known for event in by_athlete.get(athlete, set()))
+        # The events most of the named athletes compete in; one shared name is not enough.
+        theirs = {event for event, count in votes.items() if count == max(votes.values())}
+        about = set(record.event_ids)
+        if theirs and not about & set(votes) and len(theirs) <= _MAX_INFERRED_EVENTS:
+            about = theirs
+        for event_id in sorted(about):
+            graph.edge("ABOUT", ("SourceRecord", doc_id), ("Event", event_id))
+        for athlete in known:
+            graph.edge("MENTIONS", ("SourceRecord", doc_id), ("Athlete", athlete))
+
+
+def build_graph(
+    docs: Iterable[Doc], record_facts: Mapping[str, RecordFacts] | None = None
+) -> GraphData:
     graph = GraphData()
     parsed = [(doc, *doc_kind(doc)) for doc in docs]
     people = index_people(parsed)
     for doc, kind, value in parsed:
         _add_document(graph, doc, kind)
         if isinstance(value, SourceRecord):
-            _add_record(graph, value)
+            _add_record(graph, value, (record_facts or {}).get(doc.doc_id))
         elif isinstance(value, EventDoc):
             _add_event(graph, value)
         elif isinstance(value, Film):
@@ -335,6 +389,8 @@ def build_graph(docs: Iterable[Doc]) -> GraphData:
         elif isinstance(value, list):
             for term in value:
                 _add_term(graph, term, people)
+    if record_facts:
+        link_records(graph, record_facts)
     return graph
 
 

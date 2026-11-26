@@ -106,7 +106,9 @@ VERTICES: tuple[VertexType, ...] = (
         "record_id",
         _attrs(
             "title STRING, published_local STRING, zone STRING, utc_offset_minutes INT,"
-            " published_utc DATETIME, body STRING"
+            " published_utc DATETIME, body STRING, issuer_kind STRING, finality STRING,"
+            " authority INT, data_as_of_utc STRING, effective_utc STRING, times LIST<STRING>,"
+            " named LIST<STRING>"
         ),
     ),
 )
@@ -147,10 +149,9 @@ EDGES: tuple[EdgeType, ...] = (
         discriminator=("term_id",),
     ),
     EdgeType("PUBLISHED_BY", (("SourceRecord", "Source"),)),
+    # What a record is about, read at build time and checked against the athletes it names.
     EdgeType("ABOUT", (("SourceRecord", "Event"),)),
     EdgeType("MENTIONS", (("SourceRecord", "Athlete"),)),
-    EdgeType("SUPERSEDES", (("SourceRecord", "SourceRecord"),), _attrs("reason STRING")),
-    EdgeType("REPUBLISHES", (("SourceRecord", "SourceRecord"),)),
 )
 
 _VERTEX_BY_NAME = {vertex.name: vertex for vertex in VERTICES}

@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from src.round2.corpus import Doc
+from src.round2.extract import RecordFacts, TimeMention
 from src.round2.graphdata import GraphData, build_graph, check_against_schema, doc_kind
 from src.round2.schema import UNKNOWN_NUMBER
 
@@ -223,3 +224,44 @@ def test_schema_check_rejects_drift_and_dangling_edges() -> None:
     wrong_pair.edge("HELD_AT", ("Noc", "JPN"), ("Noc", "JPN"))
     with pytest.raises(ValueError, match="not declared"):
         check_against_schema(wrong_pair)
+
+
+def _facts(doc_id: str, events: tuple[str, ...], athletes: tuple[str, ...]) -> RecordFacts:
+    return RecordFacts(
+        doc_id=doc_id,
+        event_ids=events,
+        athletes=athletes,
+        issuer_kind="venue_system",
+        finality="provisional",
+        authority=22,
+        data_as_of_utc="2028-08-02 04:05",
+        effective_utc="",
+        times=(TimeMention("21:05 PDT", "2028-08-01 21:05", "PDT", "2028-08-02 04:05"),),
+    )
+
+
+def test_records_link_to_events_and_known_athletes_only() -> None:
+    facts = {
+        "SYN-LA28-S001": _facts("SYN-LA28-S001", ("SYN-LA28-E001",), ("Luca Ferri", "Reserve R1"))
+    }
+    graph = build_graph(_CORPUS, facts)
+    check_against_schema(graph)
+    assert ("SYN-LA28-S001", "SYN-LA28-E001", {}) in _edges(graph, "ABOUT")
+    assert _edges(graph, "MENTIONS") == [("SYN-LA28-S001", "luca ferri", {})]
+    record = graph.vertices["SourceRecord"]["SYN-LA28-S001"]
+    assert record["named"] == ["Luca Ferri", "Reserve R1"]
+    assert record["times"] == ["21:05 PDT = 2028-08-02 04:05 UTC"]
+    assert record["authority"] == 22
+
+
+def test_named_athletes_overrule_a_wrong_event_choice() -> None:
+    # The model said the relay (not an LA 2028 event of these athletes); the record names two
+    # sabre fencers, so it is about the sabre.
+    facts = {"SYN-LA28-S001": _facts("SYN-LA28-S001", ("Q1",), ("Áron Kovács", "Ivan Petrov"))}
+    graph = build_graph(_CORPUS, facts)
+    assert [target for _, target, _ in _edges(graph, "ABOUT")] == ["SYN-LA28-E001"]
+
+
+def test_records_without_facts_load_with_unknown_reading() -> None:
+    record = build_graph(_CORPUS).vertices["SourceRecord"]["SYN-LA28-S001"]
+    assert (record["authority"], record["finality"], record["times"]) == (UNKNOWN_NUMBER, "", [])
