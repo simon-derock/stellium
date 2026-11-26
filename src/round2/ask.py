@@ -32,7 +32,13 @@ def render(line: Mapping[str, Any]) -> str:
     ]
     for step in line["trace"]:
         if step["tigergraph"]:
-            params = json.dumps(step["params"], ensure_ascii=False)
+            shown_params = {
+                key: f"[{len(value)} floats]"
+                if isinstance(value, list) and len(value) > 16
+                else value
+                for key, value in step["params"].items()
+            }
+            params = json.dumps(shown_params, ensure_ascii=False)
             detail = f"[TigerGraph] {step['query']} {params} -> {step['rows']} rows"
         elif step.get("input_tokens") is not None:
             detail = (

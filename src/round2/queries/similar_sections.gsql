@@ -1,0 +1,11 @@
+# Semantic fallback for text search: the k sections whose embedding is nearest the query's
+# (cosine distance, TigerGraph HNSW index), with their documents, nearest first.
+CREATE OR REPLACE QUERY similar_sections(LIST<FLOAT> query_vector, INT k = 8) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<FLOAT distance, STRING doc_id, STRING title, STRING kind, INT position, STRING heading, STRING body> Passage;
+  MapAccum<VERTEX, FLOAT> @@distance;
+  HeapAccum<Passage>(k, distance ASC, doc_id ASC) @@passages;
+  hits = vectorSearch({Section.embedding}, query_vector, k, {distance_map: @@distance});
+  owners = SELECT d FROM hits:s -(reverse_HAS_SECTION>)- Document:d
+           ACCUM @@passages += Passage(@@distance.get(s), d.doc_id, d.title, d.kind, s.position, s.heading, s.body);
+  PRINT @@passages AS passages;
+}

@@ -33,6 +33,11 @@ from src.round2.trace import Tracer
 
 # About four characters per token; the composer's evidence stays inside this budget.
 _EVIDENCE_CHARS = 7_000
+_SEMANTIC_K = 8
+# Cosine distance (1 - cosine similarity) beyond which a section is not about the question.
+# Query-to-section distances from embed-v4.0 sit near 0.55-0.65 for relevant and unrelated text
+# alike, so this only drops clear misses; whether the evidence answers is the composer's call.
+_MAX_SEMANTIC_DISTANCE = 0.7
 _MAX_PASSAGES = 8
 _WORD = re.compile(r"[a-z0-9]+")
 # Every LA 2028 article opens with the same synthetic-document notice; it carries no facts.
@@ -366,6 +371,26 @@ def _mentions(tracer: Tracer, *mentions: str | None) -> list[Evidence]:
     return found
 
 
+def _similar(tracer: Tracer, text: str) -> list[Evidence]:
+    # Semantic fallback when no section contains the words searched for: the sections nearest
+    # the question by embedding, from TigerGraph's HNSW index. Far matches are dropped, so an
+    # unrelated question still finds nothing.
+    vector = tracer.embed("embed_query", text)
+    printed = tracer.graph(
+        "similar_sections", "similar_sections", {"query_vector": vector, "k": _SEMANTIC_K}
+    )
+    return [
+        Evidence(
+            str(row["doc_id"]),
+            f"{row['title']} – {row['heading'] or 'Introduction'}",
+            str(row["body"]).strip(),
+            str(row["kind"]),
+        )
+        for row in printed[0]["passages"]
+        if float(row["distance"]) <= _MAX_SEMANTIC_DISTANCE and str(row["body"]).strip()
+    ]
+
+
 def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
     evidence: list[Evidence] = []
     gathered = []
@@ -410,11 +435,12 @@ def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outc
 
 
 def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
+    # Hybrid retrieval: sections that literally mention what the planner named (ranked with
+    # BM25) and the sections nearest the question by embedding (TigerGraph HNSW), fused with
+    # reciprocal rank fusion. Literal hits find names; vectors find paraphrases.
     mention = args.mention or args.film or args.athlete or args.person or args.event
-    if not mention and not args.focus:
-        return nothing("Nothing to search for was named.")
-    found = _mentions(tracer, mention, args.focus)
-    mention = mention or args.focus
+    found = _mentions(tracer, mention, args.focus) if mention or args.focus else []
+    mention = mention or args.focus or "the question"
     records = sorted({item.doc_id for item in found if item.kind == "record"})
     if records:
         # Text hits on LA 2028 source records: follow their ABOUT edges to the whole evidence
@@ -427,17 +453,34 @@ def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcom
             subject=f"{len(records)} records mentioning {mention}",
             args=args,
         )
-    chosen = within_budget(rank(found, terms_of(args.focus, mention), _MAX_PASSAGES))
-    summary = f"Graph search: {len(found)} passages anywhere in the corpus mention {mention}."
+    literal = rank(found, terms_of(args.focus, mention), _MAX_PASSAGES)
+    similar = [item for item in _similar(tracer, question) if item.kind != "record"]
+    fused = fuse(literal, similar)
+    if not fused:
+        return nothing(f"No passage in the corpus mentions {mention} or is close to the question.")
+    summary = (
+        f"Graph search: {len(found)} passages mention {mention}; {len(similar)} sections are "
+        "nearest the question by embedding (TigerGraph HNSW); fused by reciprocal rank."
+    )
     return compose(
         tracer,
         question,
-        chosen,
+        within_budget(fused[:_MAX_PASSAGES]),
         model=model,
         sources=False,
         gathered=summary,
         planned=planned_text(args),
     )
+
+
+def fuse(*rankings: Sequence[Evidence], k: int = 60) -> list[Evidence]:
+    # Reciprocal rank fusion: an item scores 1 / (k + rank) in every ranking it appears in.
+    scores: dict[Evidence, float] = {}
+    for ranking in rankings:
+        for position, item in enumerate(ranking):
+            scores[item] = scores.get(item, 0.0) + 1.0 / (k + position + 1)
+    first = {item: index for index, item in enumerate(i for r in rankings for i in r)}
+    return sorted(scores, key=lambda item: (-scores[item], first[item]))
 
 
 def as_of_limit(as_of: str | None) -> str | None:

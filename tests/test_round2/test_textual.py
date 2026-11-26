@@ -266,3 +266,61 @@ def test_notices_and_duplicate_tables_are_left_out_of_evidence() -> None:
     ]
     evidence = _section_evidence(events, sections)
     assert [item.text for item in evidence] == ["The sabre was held."]
+
+
+def test_reciprocal_rank_fusion_rewards_agreement() -> None:
+    from src.round2.textual import fuse
+
+    a, b, c = (Evidence(doc, doc, "text") for doc in ("A", "B", "C"))
+    assert fuse([a, b], [b, c]) == [b, a, c]
+    assert fuse([], [c]) == [c]
+    assert fuse() == []
+
+
+def _passage(doc: str, body: str, distance: float | None = None) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "doc_id": doc,
+        "title": doc,
+        "kind": "film",
+        "position": 0,
+        "heading": "",
+        "body": body,
+    }
+    if distance is not None:
+        row["distance"] = distance
+    return row
+
+
+def test_search_text_fuses_literal_hits_with_nearest_sections() -> None:
+    literal = [_passage("D9", "A rock band toured in 1973.")]
+    nearest = [
+        _passage("D1", "Crowe wrote for Rolling Stone magazine from 1973.", 0.31),
+        _passage("D7", "Far away and unrelated.", 0.92),
+    ]
+    queries = {
+        "passages": lambda params: [{"matches": 1}, {"passages": literal}],
+        "similar_sections": lambda params: [{"passages": nearest}],
+    }
+    chat = FakeChat(_reply("Cameron Crowe", ["D1"], True))
+    tracer = _tracer(chat, queries)
+    outcome = search_text(
+        tracer, Args(mention="rock music magazine"), "Who wrote for a rock magazine?", "m"
+    )
+    assert (outcome.answer, outcome.citations) == ("Cameron Crowe", ("D1",))
+    sent = chat.sent[0][-1]["content"]
+    assert "[D1]" in sent and "[D9]" in sent and "[D7]" not in sent
+    assert chat.embedded == ["Who wrote for a rock magazine?"]
+    tools = [step.tool for step in tracer.steps]
+    assert tools == ["passages", "embed_query", "similar_sections", "llm_answer", "validate"]
+    embed = next(step for step in tracer.steps if step.tool == "embed_query")
+    assert embed.input_tokens == 10 and embed.output_tokens == 0
+
+
+def test_search_text_with_nothing_near_says_so_without_composing() -> None:
+    queries = {
+        "passages": lambda params: [{"matches": 0}, {"passages": []}],
+        "similar_sections": lambda params: [{"passages": [_passage("D7", "Unrelated.", 0.95)]}],
+    }
+    chat = FakeChat()
+    outcome = search_text(_tracer(chat, queries), Args(mention="Mars chef"), "Robot chef?", "m")
+    assert outcome.status == "not_in_corpus" and chat.sent == []

@@ -110,6 +110,27 @@ class Tracer:
         )
         return result
 
+    def embed(self, tool: str, text: str) -> list[float]:
+        # A query embedding for vector search: a model call, so it is counted with its tokens.
+        if self.chat is None:
+            raise RuntimeError("this run has no LLM client")
+        started = utc_stamp(self.wall())
+        result = self.chat.embed([text], input_type="search_query")
+        self.cost_usd += result.cost_usd
+        self.steps.append(
+            Step(
+                step=self._next(),
+                tool=tool,
+                tigergraph=False,
+                ms=result.ms,
+                started_at=started,
+                input_tokens=result.input_tokens,
+                output_tokens=0,
+                model=result.model,
+            )
+        )
+        return [round(x, 5) for x in result.vectors[0]]
+
     def local(self, tool: str, started: float, note: str | None = None) -> None:
         # In-process work (matching, aggregation, validation): timed, no tokens, no graph.
         self.steps.append(
