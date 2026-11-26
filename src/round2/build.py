@@ -14,11 +14,15 @@ from pathlib import Path
 
 import httpx
 
-from src.round2.corpus import file_sha256, read_corpus
+from src.round2.corpus import Doc, file_sha256, read_corpus
+from src.round2.events import parse_event
+from src.round2.extract import RecordFacts, extract_records
 from src.round2.graphdata import build_graph, check_against_schema
+from src.round2.llm import CohereChat, model_from_env
 from src.round2.load import recreate_schema, upload, wait_for_counts
 from src.round2.queries import install_queries
 from src.round2.querylog import QueryLog, utc_stamp
+from src.round2.records import parse_record
 from src.round2.schema import EDGES, VERTICES
 from src.round2.tigergraph import TgSettings, TigerGraph
 
@@ -44,17 +48,42 @@ def _say(message: str) -> None:
     print(f"[build] {message}", flush=True)
 
 
+def read_records(
+    docs: Sequence[Doc], env: Mapping[str, str], *, chat: CohereChat | None = None
+) -> dict[str, RecordFacts]:
+    # Cached readings are used as they are; the model is only called for a record whose text,
+    # prompt or model changed since the cache was written.
+    records = [record for doc in docs if (record := parse_record(doc)) is not None]
+    events = [event for doc in docs if (event := parse_event(doc)) is not None and event.synthetic]
+    if not records:
+        return {}
+    model = model_from_env(env, "extract")
+    try:
+        return extract_records(records, events, chat=chat, model=model)
+    except RuntimeError:
+        if chat is not None:
+            raise
+        _say("reading source records with the model (first build or changed records)")
+        client = CohereChat()
+        try:
+            return extract_records(records, events, chat=client, model=model)
+        finally:
+            client.close()
+
+
 def run(
     corpus: Path,
     out: Path,
     env: Mapping[str, str],
     *,
     transport: httpx.BaseTransport | None = None,
+    chat: CohereChat | None = None,
 ) -> dict[str, object]:
     started = time.perf_counter()
     docs = read_corpus(corpus)
     digest = file_sha256(corpus)
-    graph = build_graph(docs)
+    facts = read_records(docs, env, chat=chat)
+    graph = build_graph(docs, facts)
     check_against_schema(graph)
     expected = graph.counts()
     _say(f"{len(docs)} documents -> {sum(expected.values())} vertices and edges")
