@@ -1,7 +1,7 @@
 # Everything the corpus holds about LA 2028 events and athletes, for weighing sources: the event
 # articles (attributes, medals, results, sections) and every source record linked to them, either
-# directly (ABOUT), through a named athlete (MENTIONS), or through an athlete who competed in the
-# event (event -> athlete -> record, two hops), each with its issuer and reading. Records found
+# directly (ABOUT), through a named athlete (MENTIONS), or through one of the event's medallists
+# (event -> athlete -> record, two hops), each with its issuer and reading. Records found
 # by a text search (record_ids) bring in the events they are about, and named athletes bring in
 # the LA 2028 events they competed in when no event was given.
 CREATE OR REPLACE QUERY evidence_pack(SET<STRING> event_ids, SET<STRING> athlete_ids, SET<STRING> record_ids) FOR GRAPH StelliumR2 SYNTAX v2 {
@@ -31,8 +31,7 @@ CREATE OR REPLACE QUERY evidence_pack(SET<STRING> event_ids, SET<STRING> athlete
           ACCUM @@sections += SectionRow(d.doc_id, s.position, s.heading, s.body);
   direct = SELECT r FROM events:e -(reverse_ABOUT>)- SourceRecord:r ACCUM r.@via += "about";
   medallists = SELECT a FROM events:e -(reverse_WON>)- Athlete:a;
-  entrants = SELECT a FROM events:e -(HAS_RESULT>)- ResultRow:x -(reverse_ACHIEVED>)- Athlete:a;
-  people = named UNION medallists UNION entrants;
+  people = named UNION medallists;
   mentioned = SELECT r FROM people:a -(reverse_MENTIONS>)- SourceRecord:r
               ACCUM r.@via += a.name;
   records = direct UNION mentioned;
