@@ -81,3 +81,6 @@ demo-video/
 BLOG_DEVTO.md
 LINKEDIN_POST.md
 X_POST.md
+
+# Round 2 hackathon folder: the organisers ship the corpus and questions; build.sh takes its path
+/round2/
