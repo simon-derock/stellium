@@ -60,7 +60,8 @@ Tools:
 
 Use athlete_medals for "which events did ATHLETE win" (colour gold, year if given); for several
 athletes put all names in athlete separated by ";". Use event_winners with colour bronze (or
-silver) for who took that medal in one event. For search_text set mention to a literal name or
+silver) for who took that medal in one event, and also to count the medals of one event ("how
+many bronzes were awarded"): event_fact never counts medals. For search_text set mention to a literal name or
 word likely to appear in the text ("newsletter", "operations log"), not a paraphrase.
 Use source_records for LA 2028 questions about scoreboards, juries, schedules, registrations,
 bulletins, news posts, blogs or what is confirmed, provisional or claimed. Use explain_event for
