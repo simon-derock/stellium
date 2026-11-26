@@ -222,6 +222,28 @@ class TigerGraph:
 
         return self._logged("restpp", method, f"/restpp{path}", query, params, call)
 
+    def wait_ready(
+        self,
+        *,
+        timeout_s: float = 600.0,
+        poll_s: float = 5.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        # A fresh container or a resuming Savanna workspace answers ping before it answers
+        # queries, and an idle Savanna workspace can take minutes to resume.
+        deadline = self._perf() + timeout_s
+        while True:
+            try:
+                response = self._http.get("/api/ping", timeout=10.0)
+                if response.status_code == 200:
+                    return
+                reason = f"HTTP {response.status_code}"
+            except httpx.HTTPError as exc:
+                reason = type(exc).__name__
+            if self._perf() + poll_s > deadline:
+                raise TigerGraphError(f"TigerGraph not ready after {timeout_s:.0f}s ({reason})")
+            sleep(poll_s)
+
     def run_query(self, name: str, params: Mapping[str, Any]) -> list[Any]:
         results = self._restpp("GET", f"/query/{self.settings.graph}/{name}", name, params)
         return list(results or [])
