@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import json
-import os
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -183,8 +182,3 @@ class CohereChat:
             )
         raise LlmError(f"Cohere chat failed after {_MAX_ATTEMPTS} attempts ({last})")
 
-
-def default_chat() -> CohereChat:
-    if os.environ.get("STELLIUM_R2_OFFLINE") == "1":
-        raise LlmError("STELLIUM_R2_OFFLINE=1: no LLM calls allowed")
-    return CohereChat()
