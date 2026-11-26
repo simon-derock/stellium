@@ -84,7 +84,7 @@ proves the live vertex and edge counts equal the counts built in memory before i
 | Films (549) | directors, release year, budget and gross as ranges with currency | `Film`, `Person -DIRECTED→ Film` |
 | Officeholders (73) | numbered term groups, ordinals ("69th and 71st"), inherited offices flagged | `OfficeTerm`, `Person -HELD→ OfficeTerm`, `Person -SUCCEEDED→ Person` |
 | LA 2028 source records (39) | `Source:` and `Published:` lines with zone → UTC | `SourceRecord -PUBLISHED_BY→ Source`, `-ABOUT→ Event`, `-MENTIONS→ Athlete` |
-| Every document (3,530) | sections split at headings | `Document -HAS_SECTION→ Section` |
+| Every document (3,530) | sections split at headings | `Document -HAS_SECTION→ Section`, each section with a 512-d `embedding` (HNSW, cosine) |
 
 Source records are read once at build time by one LLM call each (temperature 0, fixed JSON
 schema, cached in [`data/round2/record_extractions.json`](data/round2/record_extractions.json)
@@ -93,6 +93,10 @@ names the athletes, the issuer kind and how final the record says it is, and eve
 Code then converts times to UTC, computes an authority score (finality first, issuer second,
 capped for third parties, never publication time), and checks the event links against the
 athletes the record names. Mentions link only to athletes the event articles already know.
+
+Every section (title, heading and the first 2,000 characters) is embedded once with Cohere
+`embed-v4.0` at 512 dimensions, a Matryoshka prefix of the full vector, and cached by a hash of
+the text, so a rebuild of the same corpus makes no embedding call.
 
 The schema is declared once in [`src/round2/schema.py`](src/round2/schema.py) and that one
 declaration renders the GSQL, validates every upserted row and lists the counted types.
@@ -107,7 +111,8 @@ declaration renders the GSQL, validates every upserted row and lists the counted
 | `athlete_medals` | `lookup`, `athlete_record` | careers from individual medal edges; a lone surname resolves only when unique |
 | `films_by_director`, `film_facts` | `lookup`, `films_of`, `film_detail` | year and money filters, including gross-to-budget ratios; a film with no article goes to text search |
 | `succession`, `office_holders` | `lookup`, `succession`, `office_terms` | predecessor/successor paths walked hop by hop, preferring offices the page states; holders by year |
-| `explain_event`, `search_text` | `events`, `event_detail`, `passages` | the event's own sections plus passages elsewhere that mention a name, ranked with BM25 |
+| `explain_event` | `events`, `event_detail`, `passages` | the event's own sections plus passages elsewhere that mention a name, ranked with BM25 |
+| `search_text` | `passages`, `similar_sections` | hybrid retrieval: sections that literally mention the name (BM25) and the sections nearest the question in TigerGraph's HNSW vector index, fused by reciprocal rank |
 | `source_records` | `events`, `lookup`, `evidence_pack` | the event article and every linked record, most authoritative first, an optional as-of cut-off, court notes |
 
 Event matching is strict on gender and every number (`+100 kg` is not `100 kg`, `4 × 100` is
@@ -181,6 +186,9 @@ judge against the published answer; a `not_in_corpus` reply to an answerable que
 
 - `src/round2/`: 30 modules, strict mypy, ruff, vulture and bandit clean;
   `tests/test_round2/`: 210 tests, including scripted TigerGraph and LLM stubs for every tool.
+- Hybrid retrieval was measured on 10 probe questions worded unlike the corpus (6 answerable,
+  4 not in the corpus): literal search alone 50%, hybrid 86.7%, with all 4 unanswerable ones
+  still `not_in_corpus`; public and dev were unchanged within run-to-run variance.
 - Experiments that did not ship, measured on public and dev: optional planner arguments
   (−10 points: the model drops ones it needs), a compressed planner prompt (−4 to −8),
   `command-r-08-2024` as planner (−6, and slower). Court notes computed in code added +3 to +8.
