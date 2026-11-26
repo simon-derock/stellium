@@ -17,6 +17,7 @@ import httpx
 from src.round2.corpus import file_sha256, read_corpus
 from src.round2.graphdata import build_graph, check_against_schema
 from src.round2.load import recreate_schema, upload, wait_for_counts
+from src.round2.queries import install_queries
 from src.round2.querylog import QueryLog, utc_stamp
 from src.round2.schema import EDGES, VERTICES
 from src.round2.tigergraph import TgSettings, TigerGraph
@@ -67,6 +68,8 @@ def run(
             recreate_schema(tg)
             _say(f"schema {settings.graph} created")
             upload(tg, graph, progress=_say)
+            installed = install_queries(tg)
+            _say(f"installed {len(installed)} queries: {', '.join(installed)}")
             counts = wait_for_counts(tg, expected)
     finally:
         tg.close()
