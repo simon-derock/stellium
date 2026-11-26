@@ -1,0 +1,10 @@
+# Named films with their stated money ranges and every director credited on them.
+CREATE OR REPLACE QUERY film_detail(SET<STRING> film_ids) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING person_id, STRING director, STRING film_id> DirectedRow;
+  ListAccum<DirectedRow> @@directed;
+  films = to_vertex_set(film_ids, "Film");
+  people = SELECT p FROM films:f -(reverse_DIRECTED>)- Person:p
+           ACCUM @@directed += DirectedRow(p.person_id, p.name, f.film_id);
+  PRINT films AS films;
+  PRINT @@directed AS directed;
+}

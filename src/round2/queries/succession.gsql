@@ -1,16 +1,16 @@
 # Who succeeded whom, walked up to `hops` handovers away from one person in both directions.
 # Each handover is read from a term on someone's officeholder page, cited by that page.
 CREATE OR REPLACE QUERY succession(VERTEX<Person> person, INT hops = 2) FOR GRAPH StelliumR2 SYNTAX v2 {
-  TYPEDEF TUPLE<STRING successor_id, STRING successor, STRING predecessor_id, STRING predecessor, STRING office, BOOL office_explicit, STRING term_id> Handover;
+  TYPEDEF TUPLE<STRING successor_id, STRING successor, STRING successor_doc, STRING predecessor_id, STRING predecessor, STRING predecessor_doc, STRING office, BOOL office_explicit, STRING term_id> Handover;
   SetAccum<Handover> @@handovers;
   OrAccum @seen;
   frontier = {person};
   frontier = SELECT p FROM frontier:p POST-ACCUM p.@seen = TRUE;
   WHILE frontier.size() > 0 LIMIT hops DO
     later = SELECT q FROM frontier:p -(reverse_SUCCEEDED>:h)- Person:q
-            ACCUM @@handovers += Handover(q.person_id, q.name, p.person_id, p.name, h.office, h.office_explicit, h.term_id);
+            ACCUM @@handovers += Handover(q.person_id, q.name, q.doc_id, p.person_id, p.name, p.doc_id, h.office, h.office_explicit, h.term_id);
     earlier = SELECT q FROM frontier:p -(SUCCEEDED>:h)- Person:q
-              ACCUM @@handovers += Handover(p.person_id, p.name, q.person_id, q.name, h.office, h.office_explicit, h.term_id);
+              ACCUM @@handovers += Handover(p.person_id, p.name, p.doc_id, q.person_id, q.name, q.doc_id, h.office, h.office_explicit, h.term_id);
     frontier = later UNION earlier;
     frontier = SELECT q FROM frontier:q WHERE NOT q.@seen POST-ACCUM q.@seen = TRUE;
   END;
