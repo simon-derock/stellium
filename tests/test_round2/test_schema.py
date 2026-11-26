@@ -94,3 +94,13 @@ def test_lookup_helpers_and_drop() -> None:
     with pytest.raises(KeyError):
         vertex_type("Nope")
     assert drop_graph_gsql("G") == "DROP GRAPH G CASCADE\n"
+
+
+def test_vector_attributes_are_added_by_a_second_job() -> None:
+    from src.round2.schema import VECTORS, schema_change_gsql
+
+    gsql = schema_change_gsql()
+    first, second = gsql.split("CREATE SCHEMA_CHANGE JOB stellium_r2_schema_vectors")
+    assert "VECTOR" not in first
+    assert 'ADD VECTOR ATTRIBUTE embedding (DIMENSION=512, METRIC="COSINE");' in second
+    assert {v.vertex for v in VECTORS} <= {vertex.name for vertex in VERTICES}

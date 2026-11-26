@@ -5,6 +5,7 @@ import itertools
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -171,3 +172,19 @@ def test_builtin_counts_rows_and_transport_errors_are_wrapped() -> None:
         offline.gsql("ls")
     assert offline.log.entries[0].status is None
     client.close()
+
+
+def test_vector_upserts_count_accepted_vectors_not_skips() -> None:
+    # TigerGraph reports a vector written onto an existing vertex as accepted plus skipped.
+    def upsert(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        count = len(body["vertices"]["Section"])
+        written = count if "short" not in json.dumps(body) else count - 1
+        summary = {"accepted_vertices": written, "skipped_vertices": count, "accepted_edges": 0}
+        return httpx.Response(200, json={"error": False, "results": [summary]})
+
+    client, _ = _client(_token_or(upsert))
+    payload: dict[str, Any] = {"vertices": {"Section": {"A#s0": {}, "A#s1": {}}}}
+    assert client.upsert(payload, label="vectors #1", vectors=2)["accepted_vertices"] == 2
+    with pytest.raises(TigerGraphError, match="accepted 1 of 2 vectors"):
+        client.upsert({"vertices": {"Section": {"short": {}, "B": {}}}}, label="v #2", vectors=2)

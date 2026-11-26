@@ -41,6 +41,15 @@ class EdgeType:
         return f"reverse_{self.name}"
 
 
+@dataclass(frozen=True, slots=True)
+class VectorAttr:
+    # An embedding stored on a vertex with TigerGraph's HNSW index (TigerGraph 4.2+).
+    vertex: str
+    name: str
+    dimension: int
+    metric: str = "COSINE"
+
+
 def _attrs(spec: str) -> tuple[Attr, ...]:
     # "title STRING, year INT" -> (Attr("title", "STRING"), Attr("year", "INT"))
     out: list[Attr] = []
@@ -192,16 +201,34 @@ def _render_edge(edge: EdgeType) -> str:
 
 def schema_change_gsql(graph: str = GRAPH_NAME, job: str = "stellium_r2_schema") -> str:
     # Local (graph-scoped) types, so dropping the graph removes them and a rebuild starts clean.
+    # Vector attributes go in a second job: TigerGraph adds them only to a vertex type that
+    # already exists.
     statements = [_render_vertex(vertex) for vertex in VERTICES]
     statements += [_render_edge(edge) for edge in EDGES]
     body = "\n".join(f"  {statement}" for statement in statements)
-    return (
+    out = (
         f"CREATE GRAPH {graph}()\n"
         f"USE GRAPH {graph}\n"
         f"CREATE SCHEMA_CHANGE JOB {job} FOR GRAPH {graph} {{\n{body}\n}}\n"
         f"RUN SCHEMA_CHANGE JOB {job}\n"
         f"DROP JOB {job}\n"
     )
+    if VECTORS:
+        vectors = "\n".join(
+            f"  ALTER VERTEX {v.vertex} ADD VECTOR ATTRIBUTE {v.name} "
+            f'(DIMENSION={v.dimension}, METRIC="{v.metric}");'
+            for v in VECTORS
+        )
+        out += (
+            f"CREATE SCHEMA_CHANGE JOB {job}_vectors FOR GRAPH {graph} {{\n{vectors}\n}}\n"
+            f"RUN SCHEMA_CHANGE JOB {job}_vectors\n"
+            f"DROP JOB {job}_vectors\n"
+        )
+    return out
+
+
+# Section embeddings (Cohere embed-v4.0, 512-d) for the semantic fallback of text search.
+VECTORS: tuple[VectorAttr, ...] = (VectorAttr("Section", "embedding", 512),)
 
 
 def drop_graph_gsql(graph: str = GRAPH_NAME) -> str:

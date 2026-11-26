@@ -254,10 +254,15 @@ class TigerGraph:
         )
         return list(results or [])
 
-    def upsert(self, payload: Mapping[str, Any], *, label: str) -> Mapping[str, Any]:
+    def upsert(
+        self, payload: Mapping[str, Any], *, label: str, vectors: int | None = None
+    ) -> Mapping[str, Any]:
         # payload is the RESTPP upsert body ({"vertices": ..., "edges": ...}); label names the
         # batch in the log instead of copying thousands of attributes into it. An edge whose
         # endpoint was never loaded is rejected rather than silently creating an empty vertex.
+        # Embeddings are written onto vertices that already exist: TigerGraph reports each such
+        # update as one accepted vector plus one skipped vertex, so a vector batch is checked by
+        # its accepted count instead.
         strict = {"vertex_must_exist": "true"}
         results = self._restpp(
             "POST",
@@ -267,7 +272,7 @@ class TigerGraph:
             url_params=strict,
             json_body=payload,
             rows_of=_upserted_rows,
-            check=_nothing_skipped,
+            check=_nothing_skipped if vectors is None else _all_accepted(vectors),
         )
         return results[0] if isinstance(results, list) and results else {}
 
@@ -291,6 +296,16 @@ def _nothing_skipped(results: object) -> None:
     if skipped:
         missing = summary.get("edge_vertices_not_exist", [])[:5]
         raise TigerGraphError(f"upsert skipped {skipped} items; missing endpoints: {missing}")
+
+
+def _all_accepted(expected: int) -> Callable[[object], None]:
+    def check(results: object) -> None:
+        summary = results[0] if isinstance(results, list) and results else {}
+        accepted = int(summary.get("accepted_vertices", 0)) if isinstance(summary, Mapping) else 0
+        if accepted < expected:
+            raise TigerGraphError(f"upsert accepted {accepted} of {expected} vectors")
+
+    return check
 
 
 def _upserted_rows(results: object) -> int | None:
