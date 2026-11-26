@@ -1,0 +1,215 @@
+# Composer and validator: grounding, citations, status from the asked list, evidence handling.
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from src.round2.plan import Args
+from src.round2.textual import (
+    Evidence,
+    as_of_limit,
+    compose,
+    ground,
+    rank,
+    search_text,
+    source_records,
+    status_from_slots,
+    within_budget,
+)
+from src.round2.trace import Tracer
+from tests.test_round2.fakechat import FakeChat
+from tests.test_round2.graphstub import event, stub_tracer
+
+_EVIDENCE = [
+    Evidence("D1", "Cocoon – Production", "Cocoon was edited by Daniel Hanley for Ron Howard."),
+    Evidence("D2", "Splash – Plot", "A mermaid story released in 1984."),
+]
+
+
+def _tracer(chat: FakeChat, queries: Mapping[str, Any] | None = None) -> Tracer:
+    base = stub_tracer(queries or {})
+    return Tracer(base.tg, chat)
+
+
+def _reply(answer: str | None, cites: list[str], *established: bool) -> dict[str, Any]:
+    return {
+        "asked": [{"item": f"item {i}", "established": flag} for i, flag in enumerate(established)],
+        "status": "answered",
+        "answer": answer,
+        "citations": cites,
+        "explanation": "because",
+    }
+
+
+def test_status_follows_the_asked_list_not_the_label() -> None:
+    assert status_from_slots(_reply("x", [], True, True)) == "answered"
+    assert status_from_slots(_reply("x", [], True, False)) == "partial"
+    assert status_from_slots(_reply("x", [], False)) == "not_in_corpus"
+    assert status_from_slots({"status": "partial"}) == "partial"
+    assert status_from_slots({"status": "maybe"}) == "not_in_corpus"
+
+
+def test_grounding_rejects_numbers_found_nowhere() -> None:
+    assert ground("It grossed $76.1 million.", _EVIDENCE) == (False, ["76.1"])
+    assert ground("Released in 1984.", _EVIDENCE) == (True, [])
+    assert ground("He missed 1984.", [], question="Why was he absent in 1984?") == (True, [])
+    assert ground("No numbers here.", _EVIDENCE) == (True, [])
+
+
+def test_compose_keeps_only_evidence_citations() -> None:
+    chat = FakeChat(_reply("Ron Howard directed it.", ["D1", "D9"], True))
+    outcome = compose(
+        _tracer(chat), "Who directed Cocoon?", _EVIDENCE, model="m", sources=False, gathered="G."
+    )
+    assert (outcome.status, outcome.answer, outcome.citations) == (
+        "answered",
+        "Ron Howard directed it.",
+        ("D1",),
+    )
+    assert outcome.explanation.startswith("G.")
+
+
+def test_compose_turns_an_invented_figure_into_not_in_corpus() -> None:
+    chat = FakeChat(_reply("Cocoon grossed $85 million.", ["D1"], True))
+    tracer = _tracer(chat)
+    outcome = compose(
+        tracer, "What did Cocoon gross?", _EVIDENCE, model="m", sources=False, gathered=""
+    )
+    assert (outcome.status, outcome.answer) == ("not_in_corpus", None)
+    assert "rejected: 85" in outcome.explanation
+    assert tracer.steps[-1].tool == "validate" and "rejected" in str(tracer.steps[-1].note)
+
+
+def test_compose_cites_by_overlap_when_the_model_cites_nothing() -> None:
+    chat = FakeChat(_reply("Daniel Hanley edited Cocoon.", [], True))
+    outcome = compose(
+        _tracer(chat), "Who edited Cocoon?", _EVIDENCE, model="m", sources=False, gathered=""
+    )
+    assert outcome.citations == ("D1",)
+
+
+def test_no_evidence_means_no_llm_call() -> None:
+    chat = FakeChat()
+    outcome = compose(_tracer(chat), "q", [], model="m", sources=False, gathered="")
+    assert outcome.status == "not_in_corpus" and not chat.sent
+
+
+def test_source_rules_are_added_only_for_records() -> None:
+    chat = FakeChat(_reply("x", [], True), _reply("x", [], True))
+    tracer = _tracer(chat)
+    compose(tracer, "q", _EVIDENCE[:1], model="m", sources=True, gathered="")
+    compose(tracer, "q", _EVIDENCE[:1], model="m", sources=False, gathered="")
+    assert "most authoritative" in chat.sent[0][0]["content"]
+    assert "most authoritative" not in chat.sent[1][0]["content"]
+
+
+def test_rank_and_budget() -> None:
+    ranked = rank(_EVIDENCE, ["mermaid"], keep=2)
+    assert ranked[0].doc_id == "D2"
+    big = [Evidence(str(i), "label", "x" * 3000) for i in range(5)]
+    assert len(within_budget(big, limit=7000)) == 2
+    assert len(within_budget(big[:1], limit=10)) == 1
+
+
+def test_as_of_limits() -> None:
+    assert as_of_limit("2028-07-02") == "2028-07-02 23:59"
+    assert as_of_limit("2028-07-02T09:30") == "2028-07-02 09:30"
+    assert as_of_limit("early July") is None and as_of_limit(None) is None
+
+
+def _record(doc_id: str, title: str, published: str, authority: int) -> dict[str, Any]:
+    return {
+        "v_id": doc_id,
+        "attributes": {
+            "title": title,
+            "published_local": published,
+            "zone": "PDT",
+            "published_utc": published,
+            "issuer_kind": "games_official",
+            "finality": "final_signed",
+            "authority": authority,
+            "data_as_of_utc": "",
+            "effective_utc": "",
+            "times": ["18:30 PDT = 2028-07-16 01:30 UTC"],
+            "body": f"{title} body.",
+            "@via": ["about"],
+            "@source": "Jury",
+        },
+    }
+
+
+def _pack(records: list[dict[str, Any]]) -> Callable[[Mapping[str, Any]], list[Any]]:
+    def respond(params: Mapping[str, Any]) -> list[Any]:
+        return [
+            {"events": [event("E1", "Men's 100 metres", 2028, sport="Athletics")]},
+            {"medals": []},
+            {"results": []},
+            {"sections": []},
+            {"records": records},
+        ]
+
+    return respond
+
+
+def test_source_records_orders_by_authority_and_applies_as_of() -> None:
+    records = [
+        _record("S1", "Blog repost", "2028-07-24 11:40", 0),
+        _record("S2", "Jury result", "2028-07-23 22:15", 63),
+        _record("S3", "Scoreboard", "2028-07-23 21:09", 22),
+    ]
+    events = [event("E1", "Men's 100 metres", 2028, sport="Athletics")]
+    chat = FakeChat(_reply("Jury result stands.", ["S2"], True))
+    tracer = _tracer(
+        chat,
+        {"events": lambda params: [{"events": events}], "evidence_pack": _pack(records)},
+    )
+    args = Args(sport="Athletics", year=2028, event="men's 100 metres", as_of="2028-07-23")
+    outcome = source_records(tracer, args, "Who was third as of 23 July?", "m")
+    sent = chat.sent[0][1]["content"]
+    assert sent.index("[S2]") < sent.index("[S3]") and "[S1]" not in sent
+    assert "times stated: 18:30 PDT = 2028-07-16 01:30 UTC" in sent
+    assert "1 published after 2028-07-23 left out" in outcome.explanation
+
+
+def test_a_cut_off_before_every_record_is_ignored() -> None:
+    records = [_record("S2", "Jury result", "2028-07-23 22:15", 63)]
+    events = [event("E1", "Men's 100 metres", 2028, sport="Athletics")]
+    chat = FakeChat(_reply("Jury result stands.", ["S2"], True))
+    tracer = _tracer(
+        chat,
+        {"events": lambda params: [{"events": events}], "evidence_pack": _pack(records)},
+    )
+    args = Args(sport="Athletics", year=2028, event="men's 100 metres", as_of="2024-07-24")
+    outcome = source_records(tracer, args, "q", "m")
+    assert "[S2]" in chat.sent[0][1]["content"]
+    assert "was not applied" in outcome.explanation
+
+
+def test_text_hits_on_records_hop_to_their_evidence_pack() -> None:
+    passages = [
+        {
+            "doc_id": "S9",
+            "title": "Newsletter",
+            "kind": "record",
+            "position": 0,
+            "heading": "",
+            "body": "42 competitors",
+        }
+    ]
+    seen: list[Mapping[str, Any]] = []
+
+    def pack(params: Mapping[str, Any]) -> list[Any]:
+        seen.append(params)
+        return _pack([_record("S9", "Newsletter", "2028-07-28 09:00", 20)])(params)
+
+    chat = FakeChat(_reply("The newsletter confused slots.", ["S9"], True))
+    tracer = _tracer(
+        chat,
+        {
+            "passages": lambda params: [{"matches": 1}, {"passages": passages}],
+            "evidence_pack": pack,
+        },
+    )
+    outcome = search_text(tracer, Args(mention="newsletter"), "Why 42?", "m")
+    assert seen[0]["record_ids"] == ["S9"]
+    assert outcome.citations == ("S9",)
