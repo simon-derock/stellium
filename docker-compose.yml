@@ -1,0 +1,14 @@
+# Local TigerGraph for Round 2: the same 4.2.6 release Savanna runs, pinned by digest so every
+# build talks to byte-identical database code. GSQL and RESTPP are both served on port 14240
+# (RESTPP under /restpp), bound to localhost only.
+services:
+  tigergraph:
+    image: tigergraph/community:4.2.6@sha256:3375ecca0e1688f00af14e786ae4361add217a3cb35d5b99e8413e0827789e37
+    container_name: stellium-tigergraph
+    ports:
+      - "127.0.0.1:14240:14240"
+    ulimits:
+      nofile:
+        soft: 1000000
+        hard: 1000000
+    restart: unless-stopped
