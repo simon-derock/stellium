@@ -3,6 +3,7 @@
 # bearer token. Every call is timed and written to the query log, success or failure.
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -15,14 +16,11 @@ import httpx
 from src.round2.querylog import QueryLog, QueryLogEntry, utc_stamp
 from src.round2.schema import GRAPH_NAME
 
-# GSQL answers 200 even when a statement fails; these phrases are how it reports failure.
-_GSQL_FAILURE_MARKERS = (
-    "error",
-    "does not exist",
-    "could not be",
-    "failed",
-    "semantic check fails",
-    'encountered "',
+# GSQL answers 200 even when a statement fails; these phrases are how it reports failure. An
+# install summary ("succeeded: 9, skipped: 0, failed: 0") reports a zero count, not a failure.
+_GSQL_FAILURE = re.compile(
+    r"error|does not exist|could not be|semantic check fails|encountered \"|\bfailed\b(?!: 0\b)",
+    re.IGNORECASE,
 )
 _GSQL_TIMEOUT_S = 900.0
 _RESTPP_TIMEOUT_S = 120.0
@@ -55,8 +53,7 @@ class TgSettings:
 
 
 def gsql_failed(output: str) -> bool:
-    lowered = output.casefold()
-    return any(marker in lowered for marker in _GSQL_FAILURE_MARKERS)
+    return _GSQL_FAILURE.search(output) is not None
 
 
 def count_rows(results: object) -> int:
@@ -245,7 +242,16 @@ class TigerGraph:
             sleep(poll_s)
 
     def run_query(self, name: str, params: Mapping[str, Any]) -> list[Any]:
-        results = self._restpp("GET", f"/query/{self.settings.graph}/{name}", name, params)
+        # Parameters go as a JSON body: a query string would turn the space in a folded name
+        # ("simone biles") into "+", which RESTPP reads literally. VERTEX parameters are passed
+        # as {"id": ..., "type": ...}.
+        results = self._restpp(
+            "POST",
+            f"/query/{self.settings.graph}/{name}",
+            name,
+            params,
+            json_body=dict(params),
+        )
         return list(results or [])
 
     def upsert(self, payload: Mapping[str, Any], *, label: str) -> Mapping[str, Any]:

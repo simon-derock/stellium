@@ -63,6 +63,9 @@ def test_gsql_failure_markers() -> None:
     assert gsql_failed("Type Check Error in query broken (TYP-523)")
     assert gsql_failed("The graph Nope could not be dropped!")
     assert not gsql_failed("Local schema change succeeded.")
+    assert not gsql_failed("Query installation summary: succeeded: 9, skipped: 0, failed: 0.")
+    assert gsql_failed("Query installation summary: succeeded: 8, skipped: 0, failed: 1.")
+    assert gsql_failed("Query installation failed.")
 
 
 def test_count_rows_sums_printed_lists() -> None:
@@ -95,7 +98,8 @@ def test_gsql_failure_raises_and_is_logged() -> None:
 def test_installed_query_mints_token_once_and_logs_rows() -> None:
     def query(request: httpx.Request) -> httpx.Response:
         assert request.headers["Authorization"] == "Bearer tok"
-        assert dict(request.url.params) == {"year": "2024"}
+        assert request.method == "POST" and not request.url.params
+        assert json.loads(request.content) == {"year": 2024}
         return httpx.Response(200, json={"error": False, "results": [{"rows": [{"a": 1}, {}]}]})
 
     client, seen = _client(_token_or(query))
