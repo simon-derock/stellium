@@ -146,9 +146,14 @@ def _matching_events(events: Sequence[EventRow], args: Args, tracer: Tracer) -> 
     started = time.perf_counter()
     query = args.event or ""
     if not query:
-        tracer.local("match_event", started, "no event named")
-        return []
-    hits = best_matches(query, [(row.event_id, row.name) for row in events], args.gender)
+        # No event named: usable only when the filters already pin down a single event.
+        single = events if len({row.name for row in events}) == 1 else []
+        names = sorted({row.name for row in single})
+        tracer.local("match_event", started, f"no event named -> {names or 'not unique'}")
+        return [row for row in single if row.year == max(r.year for r in single)][:1]
+    hits = best_matches(
+        query, [(row.event_id, row.name) for row in events], args.gender, args.sport
+    )
     by_id = {row.event_id: row for row in events}
     # One edition per year: duplicates of a year keep the first document in id order.
     chosen: dict[int, EventRow] = {}
@@ -417,7 +422,8 @@ def _resolve_name(tracer: Tracer, name: str, kind: str) -> list[Mapping[str, Any
 def athlete_medals(tracer: Tracer, args: Args) -> Outcome:
     if not args.athlete:
         return nothing("No athlete was named.")
-    people = _resolve_name(tracer, args.athlete, "Athlete")
+    names = [name.strip() for name in args.athlete.split(";") if name.strip()]
+    people = [row for name in names for row in _resolve_name(tracer, name, "Athlete")]
     if not people:
         return nothing(f"The corpus records no medal for an athlete named {args.athlete}.")
     printed = tracer.graph(
@@ -433,18 +439,22 @@ def athlete_medals(tracer: Tracer, args: Args) -> Outcome:
             continue
         if not _colour_ok(str(row["colour"]), args.colour if args.colour else "any"):
             continue
-        medals.append((event, str(row["colour"])))
-    medals.sort(key=lambda pair: (pair[0].year, pair[0].name, pair[1]))
+        medals.append((str(row["athlete"]), event, str(row["colour"])))
+    medals.sort(key=lambda item: (item[1].year, item[1].name, item[2], item[0]))
     if not medals:
         return nothing(f"No matching medal is recorded for {args.athlete}.")
+    several = len({athlete for athlete, _, _ in medals}) > 1
     answer = [
-        {"year": event.year, "event": event.name, "medal": colour} for event, colour in medals
+        ({"athlete": athlete} if several else {})
+        | {"year": event.year, "event": event.name, "medal": colour}
+        for athlete, event, colour in medals
     ]
+    who = ", ".join(str(row["name"]) for row in people)
     explanation = (
-        f"Followed {people[0]['name']}'s individual medal edges in TigerGraph to "
-        f"{len(medals)} event articles."
+        f"Followed the individual medal edges of {who} in TigerGraph to {len(medals)} event "
+        f"articles."
     )
-    return Outcome(ANSWERED, answer, _cite(event.event_id for event, _ in medals), explanation)
+    return Outcome(ANSWERED, answer, _cite(event.event_id for _, event, _ in medals), explanation)
 
 
 _COMPARE: Mapping[str, Callable[[float, float], bool]] = {
