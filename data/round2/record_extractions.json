@@ -1,0 +1,1057 @@
+{
+ "SYN-LA28-S001": {
+  "key": "0d9a2978e2182494b5364665559096df4a42a25b7e47f88537b1a8ec6454b119",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-040"
+   ],
+   "athletes": [
+    "Marek Wróblewski",
+    "Mathis Delaunay"
+   ],
+   "issuer_kind": "aggregator",
+   "finality": "report",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-18 09:00",
+     "local": "2028-07-18 09:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S002": {
+  "key": "3d897ed0f1caa72e0458ede26ac03bea19372ea332a91d646d87ab1cacf488f0",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-083"
+   ],
+   "athletes": [],
+   "issuer_kind": "venue_system",
+   "finality": "final_signed",
+   "data_as_of": {
+    "text": "20:10",
+    "local": "2028-07-15 20:10",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "18:32",
+     "local": "2028-07-15 18:32",
+     "zone": "PDT"
+    },
+    {
+     "text": "20:10",
+     "local": "2028-07-15 20:10",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S003": {
+  "key": "083d9d0d2bd3be145feea99d50bd7616758f1b74deb3d4f54cae8747aabc1e7f",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-002"
+   ],
+   "athletes": [],
+   "issuer_kind": "individual",
+   "finality": "unverified_claim",
+   "data_as_of": {
+    "text": "2028-07-26 21:55",
+    "local": "2028-07-26 21:55",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "approx. 14 min",
+     "local": "2028-07-26 21:55",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S004": {
+  "key": "eb7639381ec7897d8a5053962b83aba36b2deafa8ac6d0acc3fd81b22ec76204",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-075"
+   ],
+   "athletes": [
+    "Zuzana Dvořáček"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": {
+    "text": "2028-07-27",
+    "local": "2028-07-27 00:00",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-27 19:00",
+     "local": "2028-07-27 19:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "2028-07-27",
+     "local": "2028-07-27 00:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S005": {
+  "key": "3c68d4b65bb770cb37b9ab095bb7d1a361a838c4e7d7758e711ba58126866a5f",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-031"
+   ],
+   "athletes": [],
+   "issuer_kind": "commercial",
+   "finality": "report",
+   "data_as_of": {
+    "text": "15 June 2028",
+    "local": "2028-06-15 00:00",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "24–26 July",
+     "local": "2028-07-24 00:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "2028-07-27 15:30 PDT",
+     "local": "2028-07-27 15:30",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S006": {
+  "key": "eaeecd7c58c0b0c960f92b2fba5f7207a24bc8aeef797bc6772612ca53a3e0bf",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-031"
+   ],
+   "athletes": [
+    "Maja Nyborg"
+   ],
+   "issuer_kind": "news_or_blog",
+   "finality": "report",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2029-02-10 14:00",
+     "local": "2029-02-10 14:00",
+     "zone": "CET"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S007": {
+  "key": "49469a350695667b7b2e7ccaee0465c84d1b74183ca962765620fdae1028dcbd",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-001",
+    "SYN-LA28-002"
+   ],
+   "athletes": [
+    "Tursunov"
+   ],
+   "issuer_kind": "individual",
+   "finality": "unverified_claim",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-27 19:00",
+     "local": "2028-07-27 19:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S008": {
+  "key": "0d6f9030d236aff7d7b64b7644a7f457b392b7b3d6a026607a1989077093e673",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-003"
+   ],
+   "athletes": [
+    "Caleb Tolliver"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "official_data",
+   "data_as_of": {
+    "text": "2028-07-27 00:35",
+    "local": "2028-07-27 00:35",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "21:04.60",
+     "local": "2028-07-27 21:04",
+     "zone": "PDT"
+    },
+    {
+     "text": "26:28.42",
+     "local": "2028-07-27 26:28",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S009": {
+  "key": "4c38a7789414a02df19d739975a891648dc151bf9820c1fb924b1dd954cf14ee",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-070"
+   ],
+   "athletes": [
+    "Iker Cifuentes",
+    "Dragan Novaković",
+    "Tyler Dorrington"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": {
+    "text": "16 July",
+    "local": "2028-07-16 00:00",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "16 July",
+     "local": "2028-07-16 00:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "2028-07-17 18:10 PDT",
+     "local": "2028-07-17 18:10",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S010": {
+  "key": "198595db4073f3ef237d84c1806ea0bb1561d9c5d210b748e0f8374285d4e79f",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-031"
+   ],
+   "athletes": [
+    "Maja Nyborg"
+   ],
+   "issuer_kind": "federation",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-23 12:00",
+     "local": "2028-07-23 12:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S011": {
+  "key": "f6d450bbb85edbe66cffa02ef627b7cec0a58686c24e52b85033467a2ff64d06",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-004"
+   ],
+   "athletes": [
+    "Ondřej Bondarchuk",
+    "Haoran Jing",
+    "Aurélien Bouchardy",
+    "Sipho Asante-Mensah"
+   ],
+   "issuer_kind": "venue_system",
+   "finality": "provisional",
+   "data_as_of": {
+    "text": "21:07 PDT on 23 July 2028",
+    "local": "2028-07-23 21:07",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "21:09 PDT on 23 July 2028",
+     "local": "2028-07-23 21:09",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S012": {
+  "key": "e63ae392fd1c42012a29674172576fe2250ed9f184148d33140c802393d03018",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-070"
+   ],
+   "athletes": [
+    "Tyler Dorrington"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-16 08:05",
+     "local": "2028-07-16 08:05",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S013": {
+  "key": "c8f55e0c5cdbde019290b4bf04e0abd629b56d6c93af2c22b5912410028ee2bd",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-083"
+   ],
+   "athletes": [],
+   "issuer_kind": "individual",
+   "finality": "unverified_claim",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "15 July 18:30",
+     "local": "2028-07-15 18:30",
+     "zone": "PDT"
+    },
+    {
+     "text": "16 July 01:30",
+     "local": "2028-07-16 01:30",
+     "zone": "PDT"
+    },
+    {
+     "text": "2028-07-15 17:00",
+     "local": "2028-07-15 17:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S014": {
+  "key": "c146a75f9319861445078c53e3fcd182a37fe447a3fc3150743614ac67afc399",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-077"
+   ],
+   "athletes": [
+    "Zuzana Dvořáček"
+   ],
+   "issuer_kind": "news_or_blog",
+   "finality": "report",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-28 10:30",
+     "local": "2028-07-28 10:30",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S015": {
+  "key": "1445cb87255ff392d52c6ded5ddaf5531cad2f5c822e152508c67e6673ccd630",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-083"
+   ],
+   "athletes": [],
+   "issuer_kind": "media_feed",
+   "finality": "official_schedule",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "16 July 2028, 01:30",
+     "local": "2028-07-16 01:30",
+     "zone": "UTC"
+    },
+    {
+     "text": "2028-07-15 16:10",
+     "local": "2028-07-15 16:10",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S016": {
+  "key": "14c4ce55889465375fd3d25d00aa861a8f45e754f44b4153abcb86c433272d17",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-011"
+   ],
+   "athletes": [
+    "Ondřej Bondarchuk",
+    "Haoran Jing",
+    "Aurélien Bouchardy"
+   ],
+   "issuer_kind": "individual",
+   "finality": "unverified_claim",
+   "data_as_of": {
+    "text": "21:07 last night",
+    "local": "2028-07-23 21:07",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-24 11:40 PDT",
+     "local": "2028-07-24 11:40",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S017": {
+  "key": "6b0b2425950e1d89751f569ce5f2d331882c4297b76cd2e308c2b8f07690a81c",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-077"
+   ],
+   "athletes": [
+    "Zuzana Dvořáček"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "official_data",
+   "data_as_of": {
+    "text": "2028-07-27 18:30",
+    "local": "2028-07-27 18:30",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-27 18:30",
+     "local": "2028-07-27 18:30",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S018": {
+  "key": "ffa073246a28f4bf9615502dd4b457459b12ff11c2f403d1ebb2d8a8e187527f",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-003"
+   ],
+   "athletes": [
+    "Caleb Tolliver"
+   ],
+   "issuer_kind": "individual",
+   "finality": "projection",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-27 08:00",
+     "local": "2028-07-27 08:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S019": {
+  "key": "f665996b7bc0a0da1b516c611ff0f13c5571a07a17a5a7b13eddca27ccd06a0e",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-003"
+   ],
+   "athletes": [
+    "Caleb Tolliver"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-29 10:20",
+     "local": "2028-07-29 10:20",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S020": {
+  "key": "34212c438b23137ddbee6a7a64d6ba625d51f499bd5442323bffa6ff04aee084",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-001",
+    "SYN-LA28-002"
+   ],
+   "athletes": [
+    "Timur Tursunov",
+    "Aigerim Tursunov"
+   ],
+   "issuer_kind": "federation",
+   "finality": "report",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-28 11:00",
+     "local": "2028-07-28 11:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S021": {
+  "key": "93b9575681f78a5f8e82bc7187c44de441271aa3c817cec5c143a0eb427fb038",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-040"
+   ],
+   "athletes": [
+    "Yuchen Jing",
+    "Rohan Sidhu",
+    "Mathis Delaunay",
+    "Marek Wróblewski"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-16 22:00",
+     "local": "2028-07-16 22:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S022": {
+  "key": "cf8138c184ffc6e18b824ed9719fb516c30e7075d7fdef9754018ac3b956a4a8",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-070"
+   ],
+   "athletes": [
+    "Tyler Dorrington"
+   ],
+   "issuer_kind": "aggregator",
+   "finality": "report",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "17 July",
+     "local": "2028-07-17 00:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "07:10",
+     "local": "2028-07-17 07:10",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S023": {
+  "key": "a5033f2b7e541d978968f153f04c6a1fc66db57a2af9d69c87246384668dd9e3",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-070"
+   ],
+   "athletes": [
+    "Tyler Dorrington"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "provisional",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-16 07:10",
+     "local": "2028-07-16 07:10",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S024": {
+  "key": "cea322aba8ac5e3a47129033d1c46fce3cc2e6f20e160805e202b77172b555d4",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-075"
+   ],
+   "athletes": [
+    "Zuzana Dvořáček"
+   ],
+   "issuer_kind": "news_or_blog",
+   "finality": "report",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-28 09:00",
+     "local": "2028-07-28 09:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S025": {
+  "key": "d1bd02dab49cd82bb3b98323252aacfd964a1893b9cd044ac6a80a4739d58543",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-077"
+   ],
+   "athletes": [],
+   "issuer_kind": "venue_system",
+   "finality": "official_data",
+   "data_as_of": {
+    "text": "2028-07-27 07:00",
+    "local": "2028-07-27 07:00",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-27 07:00",
+     "local": "2028-07-27 07:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S026": {
+  "key": "0ac7ecd26f175d231eb689d44527c099feb5f2b2ef68bd42030aa5b9bb44f40e",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-083"
+   ],
+   "athletes": [],
+   "issuer_kind": "venue_system",
+   "finality": "official_schedule",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "15 July 2028, 18:30",
+     "local": "2028-07-15 18:30",
+     "zone": "PDT"
+    },
+    {
+     "text": "2028-07-15 16:00",
+     "local": "2028-07-15 16:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S027": {
+  "key": "6fe8b22e97c99f953f5637cbbb4a06d34703b8b928ace41770c99c9afdfdb5b0",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-002"
+   ],
+   "athletes": [],
+   "issuer_kind": "individual",
+   "finality": "unverified_claim",
+   "data_as_of": {
+    "text": "2028-07-26 18:10",
+    "local": "2028-07-26 18:10",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-26 18:10",
+     "local": "2028-07-26 18:10",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S028": {
+  "key": "7c1fecee5245dd16a0716b1df9a5c5c505211c2a4227065c9e9ee7bdf9db960e",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-002"
+   ],
+   "athletes": [],
+   "issuer_kind": "games_official",
+   "finality": "report",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-29 14:20",
+     "local": "2028-07-29 14:20",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S029": {
+  "key": "694533b882f562fc881bfb99110daa110d80b083cc5a1e28e057a56ec76a05b8",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-093"
+   ],
+   "athletes": [],
+   "issuer_kind": "games_official",
+   "finality": "official_schedule",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-26 10:00",
+     "local": "2028-07-26 10:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "29 July 2028, 19:00",
+     "local": "2028-07-29 19:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S030": {
+  "key": "2c348ef4ec4d295e82057e4f4500d91f6758a76f6b9f09cbc0d6eb440f001d9c",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-031"
+   ],
+   "athletes": [],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-01 09:00",
+     "local": "2028-07-01 09:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "24–26 July",
+     "local": "2028-07-24 00:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S031": {
+  "key": "c888597ed1473ad64038ac4fcf864f59646f85e9919558b5067e11df62483d47",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-004"
+   ],
+   "athletes": [
+    "Ondřej Bondarchuk",
+    "Haoran Jing",
+    "Sipho Asante-Mensah",
+    "Aurélien Bouchardy"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": {
+    "text": "22:15 PDT on 23 July 2028",
+    "local": "2028-07-23 22:15",
+    "zone": "PDT"
+   },
+   "times": [
+    {
+     "text": "22:15 PDT",
+     "local": "2028-07-23 22:15",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S032": {
+  "key": "18ebf22de9d4ddd057a8858fe0801f58be61e9ce822a2e28891246587fbaad92",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [],
+   "athletes": [
+    "Maja Nyborg"
+   ],
+   "issuer_kind": "federation",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": {
+    "text": "1 February 2029",
+    "local": "2029-02-01 00:00",
+    "zone": "CET"
+   },
+   "times": [
+    {
+     "text": "2029-01-20 10:00",
+     "local": "2029-01-20 10:00",
+     "zone": "CET"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S033": {
+  "key": "bfea1cb0ae3f74a6a83decc6557049bcee0512f5559fe03c39dec7bd1a012c07",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-040"
+   ],
+   "athletes": [
+    "Yuchen Jing",
+    "Rohan Sidhu",
+    "Mathis Delaunay"
+   ],
+   "issuer_kind": "media_feed",
+   "finality": "official_data",
+   "data_as_of": {
+    "text": "2028-07-16",
+    "local": "2028-07-16 00:00",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-16 21:00",
+     "local": "2028-07-16 21:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S034": {
+  "key": "64586745cfcf3ae8cea645fcf086e96d89f6e1eb6fc1a8cbb96dd5b8667cd3cd",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-093"
+   ],
+   "athletes": [],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": {
+    "text": "30 July, 09:00",
+    "local": "2028-07-30 09:00",
+    "zone": "PDT"
+   },
+   "times": [
+    {
+     "text": "2028-07-28 16:00",
+     "local": "2028-07-28 16:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "29 July, 19:00",
+     "local": "2028-07-29 19:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "30 July, 09:00",
+     "local": "2028-07-30 09:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S035": {
+  "key": "5850c9c75942d9995fdf78852e86a0f49d525e76a4332abd4000dc40fc4d69e7",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-001",
+    "SYN-LA28-002"
+   ],
+   "athletes": [
+    "Timur Tursunov",
+    "Aigerim Tursunov"
+   ],
+   "issuer_kind": "federation",
+   "finality": "official_data",
+   "data_as_of": null,
+   "effective_at": null,
+   "times": [
+    {
+     "text": "2028-07-27 12:00",
+     "local": "2028-07-27 12:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S036": {
+  "key": "8a58dc4caf12e17e610093041ba77af6c9e8f9a4f6e16057863a6c83a21f3f0c",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-093"
+   ],
+   "athletes": [],
+   "issuer_kind": "commercial",
+   "finality": "final_signed",
+   "data_as_of": null,
+   "effective_at": {
+    "text": "29 July 2028, 19:00",
+    "local": "2028-07-29 19:00",
+    "zone": "PDT"
+   },
+   "times": [
+    {
+     "text": "29 July 2028, 19:00",
+     "local": "2028-07-29 19:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "2028-07-29 08:00",
+     "local": "2028-07-29 08:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S037": {
+  "key": "58e7abc8e2aba491f8c749c79415f6281320ed07dfd65d8222eae19b17af064b",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-031"
+   ],
+   "athletes": [],
+   "issuer_kind": "games_official",
+   "finality": "draft",
+   "data_as_of": {
+    "text": "2028-06-15 13:00",
+    "local": "2028-06-15 13:00",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "24–26 July",
+     "local": "2028-07-24 00:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "2028-06-15 13:00",
+     "local": "2028-06-15 13:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S038": {
+  "key": "e4127478c17b953edba25449484c509dbafef00e5bfae158c37d1a9de56d9a48",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-093"
+   ],
+   "athletes": [
+    "Tyler Tolliver"
+   ],
+   "issuer_kind": "games_official",
+   "finality": "final_signed",
+   "data_as_of": {
+    "text": "2028-07-30 14:00",
+    "local": "2028-07-30 14:00",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "30 July 2028, 09:00",
+     "local": "2028-07-30 09:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "29 July 2028",
+     "local": "2028-07-29 00:00",
+     "zone": "PDT"
+    },
+    {
+     "text": "28 July 2028",
+     "local": "2028-07-28 00:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ },
+ "SYN-LA28-S039": {
+  "key": "6eaa39e0226e6e0b925aa5620a16e98ac77e3f9995246a13abe8abd8d082edec",
+  "model": "command-a-03-2025",
+  "raw": {
+   "event_ids": [
+    "SYN-LA28-075"
+   ],
+   "athletes": [
+    "reserve R1",
+    "reserve R2"
+   ],
+   "issuer_kind": "federation",
+   "finality": "official_data",
+   "data_as_of": {
+    "text": "20 July",
+    "local": "2028-07-20 00:00",
+    "zone": "PDT"
+   },
+   "effective_at": null,
+   "times": [
+    {
+     "text": "20 July 17:00",
+     "local": "2028-07-20 17:00",
+     "zone": "PDT"
+    }
+   ]
+  }
+ }
+}

@@ -68,6 +68,11 @@ results/*
 # Data & embedding caches
 data/*
 !data/.gitkeep
+# Round 2 build cache: the model's reading of each source record, committed so a rebuild
+# reproduces the same graph without calling the model.
+!data/round2/
+data/round2/*
+!data/round2/record_extractions.json
 
 
 # Local run notes
