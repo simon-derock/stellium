@@ -15,7 +15,7 @@ from src.round2.llm import CohereChat
 from src.round2.querylog import QueryLog
 from src.round2.tigergraph import TgSettings, TigerGraph
 
-LIVE_LOG = Path("submission/round2/logs/tigergraph_query_log_live.jsonl")
+LIVE_LOG = Path("logs/tigergraph_query_log_live.jsonl")
 
 
 def render(line: Mapping[str, Any]) -> str:

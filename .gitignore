@@ -75,6 +75,9 @@ data/round2/*
 !data/round2/record_extractions.json
 
 
+# Live ./ask.sh query logs (judging call), not part of the submission
+/logs/
+
 # Local run notes
 RUNNING.md
 
