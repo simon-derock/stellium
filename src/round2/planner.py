@@ -35,7 +35,9 @@ Arguments:
   mountain bike race is Cycling, a figure-skating pair event is Figure skating).
 - season: Summer or Winter. year: a single Games year; years: several Games years asked about.
   Host cities name Games: Paris 2024, Tokyo 2020, LA 2028 (Summer), Milano Cortina 2026 (Winter).
-- games_after / games_before: for "the Games held immediately after/before YEAR".
+- games_after / games_before: for "the Games held immediately after/before YEAR" (or a host
+  city's Games). Never work out that edition's year yourself: the graph knows which Games
+  exist, so set games_before/games_after and leave year and years null.
 - gender: men, women or mixed, when the event or question states it.
 - event: the event name as an Olympic programme would write it, with gender and every number
   ("women's 10 metre air pistol", "men's +100 kg", "men's 4 × 400 metres relay").
