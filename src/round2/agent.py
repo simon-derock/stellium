@@ -50,9 +50,11 @@ class Agent:
     def execute(self, tracer: Tracer, plan: Plan, question: str) -> Outcome:
         if plan.tool in TEXT_TOOLS:
             return TEXT_TOOLS[plan.tool](tracer, plan.args, question, self.settings.composer_model)
+        queried = tracer.graph_queries
         outcome = STRUCTURED[plan.tool](tracer, plan.args)
-        if outcome is None:
-            # A film without its own article: look for it in other articles.
+        if outcome is None or tracer.graph_queries == queried:
+            # A film without its own article, or a plan that left out the name the tool needs
+            # (so the tool could not query the graph): search the article text instead.
             return search_text(tracer, plan.args, question, self.settings.composer_model)
         return outcome
 
