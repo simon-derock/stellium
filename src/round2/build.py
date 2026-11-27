@@ -110,7 +110,10 @@ def run(
     vectors = read_vectors(graph, chat=chat, cache_path=vector_cache)
     _say(f"{len(vectors)} section embeddings ready")
 
-    log = QueryLog(out / "logs" / "build_query_log.jsonl")
+    # Each build starts its own log, so the file holds exactly the build that wrote the counts.
+    log_path = out / "logs" / "build_query_log.jsonl"
+    log_path.unlink(missing_ok=True)
+    log = QueryLog(log_path)
     tg = TigerGraph(settings, log=log, transport=transport)
     try:
         with tg.tagged("build"):

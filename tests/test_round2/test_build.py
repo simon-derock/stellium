@@ -110,3 +110,18 @@ def test_a_second_build_embeds_nothing(corpus: Path, tmp_path: Path) -> None:
         corpus, tmp_path / "b", env, transport=_server(expected), chat=again, vector_cache=cache
     )
     assert getattr(again, "embedded", []) == []
+
+
+def test_a_rebuild_replaces_the_query_log(corpus: Path, tmp_path: Path) -> None:
+    expected = build_graph(read_corpus(corpus)).counts()
+    env = {"TG_HOST": "http://tg", "TG_PASSWORD": "pw"}
+    cache = tmp_path / "vectors.npz"
+    out = tmp_path / "out"
+    log = out / "logs" / "build_query_log.jsonl"
+    for _ in range(2):
+        build.run(
+            corpus, out, env, transport=_server(expected), chat=FakeChat(), vector_cache=cache
+        )
+        lines = log.read_text().splitlines()
+    # Two builds leave one build's entries: the schema is dropped once, not twice.
+    assert sum(json.loads(line)["query"].startswith("DROP GRAPH") for line in lines) == 1
