@@ -32,24 +32,32 @@ trust and as of when. STELLIUM treats every question as a set of facts to **prov
 
 ## Results
 
-| | Public (50) | Dev (30, own) |
-|---|---:|---:|
-| Accuracy (fact-level, see method) | **97.0%** | **98.1%** |
-| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | 30 / 30 |
-| Citation precision / recall vs gold documents | 0.97 / 0.95 | 0.92 / 0.90 |
-| Answers with a TigerGraph step | 50 / 50 | 30 / 30 |
-| LLM calls per question | 1.38 | 1.47 |
-| Tokens per question | 3,658 | 3,866 |
-| Latency p50 / p95 | 3.2 s / 8.5 s | |
-| Cost for the set | $0.55 | $0.35 |
+| | Public (50) | Hidden (50) | Dev (30, own) |
+|---|---:|---:|---:|
+| Accuracy (fact-level, see method) | **96.7%** | scored by the organisers | **98.5%** |
+| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | | 30 / 30 |
+| Citation precision / recall vs gold documents | 0.97 / 0.94 | | 0.93 / 0.90 |
+| Answers with a TigerGraph step | 50 / 50 | 50 / 50 | 30 / 30 |
+| LLM calls per question | 1.40 | 1.42 | 1.50 |
+| Tokens per question | 3,698 | 3,663 | 4,035 |
+| Latency p50 / p95 | 3.5 s / 9.1 s | 3.2 s / 7.8 s | 2.7 s / 23.2 s |
+| Cost for the set | $0.55 | $0.55 | $0.36 |
+
+Public and hidden are the submitted runs ([`metrics.json`](submission/round2/metrics.json)), one
+after the other with the tagged code. Across repeated public runs of the same code accuracy
+stayed within 96.7–97.1%; prose wording and the planner's tool choice on a few source-record
+questions are what vary. The dev p95 is one slow model call.
 
 The dev set ([`benchmarks/round2/dev_questions.jsonl`](benchmarks/round2/dev_questions.jsonl))
 was written from the corpus to test generalisation: other sports, athletes, films and governors,
 and the eight LA 2028 source-record scenarios that no public question touches (badge counts vs
 starters, projected vs certified splits, a nationality transfer after the Games, a legacy feed
 that holds one bronze, a time zone mistaken for a delay, a closed equipment query, an unrecorded
-family relationship, a heat-moved final with a stale ticket email). The hidden set was run once,
-at freeze, and only checked for format.
+family relationship, a heat-moved final with a stale ticket email). The hidden set was run only
+at freeze and only checked for format, never read for content. It was run a second time once:
+the format check found one answer whose trace had no TigerGraph step (the plan had left out the
+name its tool needs), so such plans now fall back to text search, and both sets were re-run with
+that code.
 
 ## Architecture
 
@@ -68,7 +76,7 @@ flowchart LR
   TG --- E
 ```
 
-31 of the 50 public questions need one LLM call (the plan); the rest need a second one to write
+32 of the 50 public questions need one LLM call (the plan); the rest need a second one to write
 prose. All graph work runs in installed queries, so answering a question sends query names and
 parameters only (4–25 ms per query on the local server).
 
@@ -125,7 +133,8 @@ not `4 × 400`), and loose on wording (`10 m` = `10 metre`, a mountain bike race
    prompt lists the tools, the sports read from the graph and examples written about sports,
    people and films that no public question mentions.
 2. **Execute.** The tool runs its installed queries. Structured tools finish here, with no
-   second LLM call. A film without its own article falls back to text search; text hits on
+   second LLM call. A film without its own article, or a plan missing the name its tool needs
+   (so the tool cannot query the graph), falls back to hybrid text search; text hits on
    source records hop through `ABOUT` edges to the full evidence pack of their event.
 3. **Weigh.** For records, code computes court notes: the authority order, records stating the
    same moment in different zones (18:30 PDT and 01:30 UTC the next day), and records whose data
