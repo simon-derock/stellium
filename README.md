@@ -184,8 +184,8 @@ judge against the published answer; a `not_in_corpus` reply to an answerable que
 
 ## Engineering
 
-- `src/round2/`: 30 modules, strict mypy, ruff, vulture and bandit clean;
-  `tests/test_round2/`: 210 tests, including scripted TigerGraph and LLM stubs for every tool.
+- `src/round2/`: 31 modules, strict mypy, ruff, vulture and bandit clean;
+  `tests/test_round2/`: 222 tests, including scripted TigerGraph and LLM stubs for every tool.
 - Hybrid retrieval was measured on 10 probe questions worded unlike the corpus (6 answerable,
   4 not in the corpus): literal search alone 50%, hybrid 86.7%, with all 4 unanswerable ones
   still `not_in_corpus`; public and dev were unchanged within run-to-run variance.
