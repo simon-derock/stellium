@@ -1,0 +1,48 @@
+{
+  "graph": "StelliumR2",
+  "corpus": {
+    "file": "corpus.jsonl",
+    "sha256": "904476101022d8090f430d844eb11e5ddab76c3e26662c5c7f60fa01e4206250",
+    "documents": 3530
+  },
+  "vertices": {
+    "Document": 3530,
+    "Section": 24919,
+    "Games": 23,
+    "Sport": 53,
+    "EventSeries": 658,
+    "Event": 2750,
+    "Athlete": 6462,
+    "Noc": 146,
+    "Venue": 415,
+    "ResultRow": 1337,
+    "Film": 549,
+    "Person": 833,
+    "OfficeTerm": 240,
+    "Source": 38,
+    "SourceRecord": 39
+  },
+  "edges": {
+    "DESCRIBED_IN": 3578,
+    "HAS_SECTION": 24919,
+    "AT_GAMES": 2750,
+    "IN_SPORT": 3408,
+    "IN_SERIES": 2750,
+    "HELD_AT": 2675,
+    "WON": 7231,
+    "MEDAL_FOR": 8551,
+    "HAS_RESULT": 1337,
+    "ACHIEVED": 1337,
+    "DIRECTED": 558,
+    "HELD": 240,
+    "SUCCEEDED": 446,
+    "PUBLISHED_BY": 39,
+    "ABOUT": 43,
+    "MENTIONS": 41
+  },
+  "totals": {
+    "vertices": 41992,
+    "edges": 59903
+  },
+  "counted_at": "2026-11-27T16:25:23.442Z"
+}
