@@ -73,6 +73,9 @@ data/*
 !data/round2/
 data/round2/*
 !data/round2/record_extractions.json
+# Section embeddings (embed-v4.0, 512-d, float16), committed so a rebuild loads the HNSW
+# vectors without 25,000 embedding calls.
+!data/round2/section_vectors.npz
 
 
 # Live ./ask.sh query logs (judging call), not part of the submission
