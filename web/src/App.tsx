@@ -1,9 +1,7 @@
-// STELLIUM console: the Olympic graph full bleed, a question plate on the left, the agent's trace
-// on the right, the headline numbers along the bottom, and the full benchmark and docs one tab away.
+// STELLIUM console: the Round 2 graph full bleed, a question plate on the left, the agent's trace
+// on the right, the headline numbers along the bottom, and the results and docs one tab away.
 import { flushSync } from "react-dom";
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,30 +10,15 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import {
-  ApiError,
-  compare,
-  fetchHealth,
-  untilAwake,
-  fetchMetricSet,
-  fetchPublishedSets,
-  fetchMetrics,
-  fetchOracle,
-  fetchPresets,
-  fetchSnapshot,
-  fetchStats,
-  type CompareResult,
-  type GraphStats,
-  type Preset,
-} from "./api";
+import { ask as askAgent, drawable, liveAvailable, loadData, NotRecorded, snapshot as project, type R2Answer, type R2Data } from "./round2";
 import { AskPanel } from "./components/AskPanel";
-import { DocsPage } from "./components/DocsPage";
 import { Menu } from "./components/Menu";
 import { Pill } from "./components/Pill";
-import { MetricsStrip, type BenchData } from "./components/MetricsStrip";
+import { MetricsStrip } from "./components/MetricsStrip";
+import { DocsTab, ResultsTab } from "./components/R2Tabs";
 import { TracePanel } from "./components/TracePanel";
 import { Wordmark } from "./components/Wordmark";
-import { chromeFor, citedEvents } from "./format";
+import { chromeFor } from "./format";
 import { GraphSurface } from "./graph/GraphSurface";
 import {
   THEMES,
@@ -46,13 +29,10 @@ import {
   type ViewId,
 } from "./graph/graph";
 
-// Charts load with the benchmark page, so the first screen stays light.
-const BenchmarkPage = lazy(() => import("./components/BenchmarkPage").then((m) => ({ default: m.BenchmarkPage })));
-
-type Mode = "ask" | "benchmark" | "docs";
+type Mode = "ask" | "results" | "docs";
 const MODES: { id: Mode; name: string }[] = [
   { id: "ask", name: "Ask" },
-  { id: "benchmark", name: "Benchmark" },
+  { id: "results", name: "Results" },
   { id: "docs", name: "Docs" },
 ];
 type Health = "checking" | "ok" | "waking" | "down";
@@ -60,7 +40,7 @@ type Health = "checking" | "ok" | "waking" | "down";
 const EMPTY: Snapshot = { graph_nodes: [], graph_edges: [], disclosure: "" };
 const REPO_URL = "https://github.com/simon-derock/stellium";
 
-// Shareable links: ?q= asks a question on load, ?tab=benchmark or ?tab=docs opens that page,
+// Shareable links: ?q= asks a question on load, ?tab=results or ?tab=docs opens that page,
 // ?style= and ?theme= pick the drawing. Without them every visit opens on Nova over Gilt.
 const LINK = new URLSearchParams(window.location.search);
 const LINKED_QUESTION = LINK.get("q")?.trim().slice(0, 500) ?? "";
@@ -82,7 +62,9 @@ function useWide() {
 }
 
 export function App() {
-  const [mode, setModeNow] = useState<Mode>(() => MODES.find((m) => m.id === LINK.get("tab"))?.id ?? "ask");
+  const [mode, setModeNow] = useState<Mode>(
+    () => MODES.find((m) => m.id === (LINK.get("tab") === "benchmark" ? "results" : LINK.get("tab")))?.id ?? "ask",
+  );
   // Switching pages cross-dissolves through a View Transition where the browser has one, so the
   // shared frame holds still and only the content changes; elsewhere the switch is instant.
   const setMode = useCallback((next: Mode) => {
@@ -105,17 +87,10 @@ export function App() {
   const [focus, setFocus] = useState<string[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY);
   const [selected, setSelected] = useState<GraphNode | null>(null);
-  const [presets, setPresets] = useState<Preset[]>([]);
-  const [bench, setBench] = useState<BenchData>({
-    public: null,
-    paraphrase: null,
-    compositional: null,
-    unanswerable: null,
-    offtemplate: null,
-    oracle: null,
-  });
-  const [stats, setStats] = useState<GraphStats | null>(null);
-  const [result, setResult] = useState<CompareResult | null>(null);
+  const [data, setData] = useState<R2Data | null>(null);
+  const [live, setLive] = useState(false);
+  const [notRecorded, setNotRecorded] = useState(false);
+  const [result, setResult] = useState<R2Answer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [health, setHealth] = useState<Health>("checking");
@@ -125,7 +100,7 @@ export function App() {
   // On wide screens the ask panel (left) and the agent trace (right) sit over the canvas; the
   // graph frames itself between them.
   const wide = useWide();
-  const tracing = Boolean(result?.agentic?.agentic_trace);
+  const tracing = Boolean(result);
   // On narrower screens the panel sits below the graph: measure the band between the header and
   // the panel's top edge, live, so the whole graph frames into the space actually left for it.
   const headerRef = useRef<HTMLElement>(null);
@@ -165,93 +140,64 @@ export function App() {
 
 
 
-  // Fetch the benchmark page's chart bundle while idle, so its first opening is instant.
+  // The recorded runs and metrics, and whether a live agent is served next to TigerGraph.
   useEffect(() => {
-    const warm = () => void import("./components/BenchmarkPage");
-    const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
-    if (idle) idle(warm);
-    else window.setTimeout(warm, 1500);
+    loadData().then(setData).catch(() => setData(null));
+    liveAvailable().then(setLive).catch(() => setLive(false));
   }, []);
+  const recorded = useMemo(
+    () => (data ? [...data.answers, ...data.dev_answers, ...data.hidden_answers] : []),
+    [data],
+  );
 
-  // A deep health check reads the graph, so it also wakes a suspended workspace.
+  // The canvas is projected in the browser from the graph catalog: no server to wake.
   useEffect(() => {
-    const slow = window.setTimeout(() => setHealth((h) => (h === "checking" ? "waking" : h)), 2500);
-    // Every startup read waits out a host that is still waking, so a cold start fills in late
-    // instead of leaving sections empty.
-    untilAwake(() => fetchHealth(true))
-      .then((h) => setHealth(h.graph?.ok === false ? "down" : "ok"))
-      .catch(() => setHealth("down"))
-      .finally(() => window.clearTimeout(slow));
-    untilAwake(fetchPresets).then(setPresets).catch(() => setPresets([]));
-    // Each published document arrives on its own; a missing one only hides its numbers.
-    untilAwake(fetchMetrics).then((d) => setBench((b) => ({ ...b, public: d }))).catch(() => undefined);
-    // Ask only for the sets that have been published, so nothing 404s in the console.
-    untilAwake(fetchPublishedSets)
-      .then((published) => {
-        for (const name of ["paraphrase", "compositional", "unanswerable", "offtemplate"] as const) {
-          if (!published.includes(name)) continue;
-          fetchMetricSet(name).then((d) => setBench((b) => ({ ...b, [name]: d }))).catch(() => undefined);
-        }
-        if (published.includes("hidden_oracle")) {
-          fetchOracle().then((d) => setBench((b) => ({ ...b, oracle: d }))).catch(() => undefined);
-        }
-      })
-      .catch(() => undefined);
-    untilAwake(fetchStats).then(setStats).catch(() => setStats(null));
-    return () => window.clearTimeout(slow);
-  }, []);
-
-  // A suspended TigerGraph workspace answers 503 while it resumes: keep the page calm, say so,
-  // and retry every few seconds until the graph is back.
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let live = true;
-    let timer = 0;
-    fetchSnapshot(viewId, viewId === "investigation" ? focus : [])
+    let current = true;
+    project(viewId, viewId === "investigation" ? focus : [])
       .then((next) => {
-        if (!live) return;
+        if (!current) return;
         setSnapshot(next);
-        setHealth(next.source === "saved" ? "down" : "ok");
-        if (retry) fetchStats().then(setStats).catch(() => undefined);
+        setHealth("ok");
       })
       .catch(() => {
-        if (!live) return;
-        setHealth("waking");
-        setSnapshot((s) => ({ ...s, disclosure: "Waking the graph; this takes a few seconds after a quiet spell." }));
-        if (retry < 40) timer = window.setTimeout(() => setRetry((n) => n + 1), 4000);
-        else setHealth("down");
+        if (!current) return;
+        setHealth("down");
+        setSnapshot((s) => ({ ...s, disclosure: "The graph catalog did not load. Reload the page to try again." }));
       });
     return () => {
-      live = false;
-      window.clearTimeout(timer);
+      current = false;
     };
-  }, [viewId, focus, retry]);
+  }, [viewId, focus]);
 
-  const ask = useCallback(async (question: string) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await compare(question);
-      setResult(next);
-      // Open the evidence only when there is some; "Not found" keeps the current view.
-      const cited = citedEvents(next);
-      if (cited.length) {
-        setFocus(cited);
-        setViewId("investigation");
-      }
-      setHealth("ok");
-    } catch (exc) {
-      setError(
-        exc instanceof ApiError && exc.status === 503
-          ? "The graph or the model is busy. Try again in a few seconds."
-          : exc instanceof Error
-            ? exc.message
-            : "Something went wrong.",
-      );
-    } finally {
-      setBusy(false);
+  const show = useCallback(async (answer: R2Answer) => {
+    setResult(answer);
+    setNotRecorded(false);
+    // Open the evidence only when the canvas can draw some of it; "not in corpus" keeps the view.
+    const cited = await drawable(answer.citations);
+    if (cited.length) {
+      setFocus(cited);
+      setViewId("investigation");
     }
   }, []);
+
+  const ask = useCallback(
+    async (question: string) => {
+      setBusy(true);
+      setError(null);
+      setNotRecorded(false);
+      try {
+        await show(await askAgent(question));
+      } catch (exc) {
+        if (exc instanceof NotRecorded) {
+          setResult(null);
+          setNotRecorded(true);
+        } else setError(exc instanceof Error ? exc.message : "Something went wrong.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [show],
+  );
 
   // Once per page load, even when StrictMode mounts effects twice in development.
   const linkedAsked = useRef(false);
@@ -269,8 +215,9 @@ export function App() {
   const onSelect = useCallback(
     (node: GraphNode | null) => {
       setSelected(node);
-      // Clicking an event outside the investigation view opens its neighbourhood.
-      if (node?.type === "Event" && viewId !== "investigation") focusOn([node.id]);
+      // Clicking a document node outside the investigation view opens its neighbourhood.
+      const documents = ["Event", "Film", "SourceRecord"];
+      if (node && documents.includes(node.type) && viewId !== "investigation") focusOn([node.id]);
     },
     [viewId, focusOn],
   );
@@ -333,8 +280,8 @@ export function App() {
                 {m.name}
               </button>
             ))}
-            <a className="nav-item" href="/">
-              Round 2
+            <a className="nav-item" href="/round2">
+              Write-up
             </a>
             <a className="nav-cta" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Source on GitHub">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -389,31 +336,37 @@ export function App() {
           <div ref={askRef} className="pointer-events-none absolute inset-x-4 top-[44dvh] bottom-[4.5rem] z-10 flex items-end md:top-[10.5rem] md:bottom-[8.5rem] lg:top-[10rem] xl:top-[6.75rem] lg:right-auto lg:left-5 lg:w-[26rem] lg:items-start">
             <AskPanel
               initialQuestion={LINKED_QUESTION}
-              presets={presets}
+              recorded={recorded}
+              live={live}
               result={result}
               busy={busy}
               error={error}
+              notRecorded={notRecorded}
               onAsk={ask}
               onFocus={focusOn}
             />
           </div>
-          {result?.agentic?.agentic_trace && (
+          {result && !busy && (
             <div className="pointer-events-none absolute top-[10rem] xl:top-[6.75rem] right-5 bottom-[8.5rem] z-10 hidden w-[24rem] items-start lg:flex">
-              <TracePanel trace={result.agentic.agentic_trace} />
+              <TracePanel answer={result} />
             </div>
           )}
           <div className="pointer-events-none absolute inset-x-0 bottom-[3.75rem] z-10 hidden justify-center px-5 md:flex">
-            <MetricsStrip data={bench} onOpen={() => setMode("benchmark")} />
+            <MetricsStrip data={data} onOpen={() => setMode("results")} />
           </div>
         </>
       ) : (
         <div className="pointer-events-none absolute inset-x-4 top-[13.5rem] bottom-[3.75rem] z-10 mx-auto flex max-w-[78rem] md:top-[10rem] xl:top-[6.75rem]">
-          {mode === "benchmark" ? (
-            <Suspense fallback={null}>
-              <BenchmarkPage data={bench} themeKey={themeId} />
-            </Suspense>
+          {mode === "results" ? (
+            <ResultsTab
+              data={data}
+              onShow={(row) => {
+                setMode("ask");
+                void show(row);
+              }}
+            />
           ) : (
-            <DocsPage stats={stats} />
+            <DocsTab data={data} />
           )}
         </div>
       )}
@@ -424,15 +377,11 @@ export function App() {
           {selected ? `${selected.type} · ${selected.label}` : ""}
         </div>
         <div className="pointer-events-auto flex items-center gap-3">
-          {/* Status only speaks up when something is off: waking or unreachable. */}
-          {(health === "waking" || health === "down") && (
+          {/* Status speaks up only when the catalog failed, or to say a live agent is attached. */}
+          {(health === "down" || live) && (
             <span className="inline-flex items-center gap-2">
-              <span className="status-dot" data-state={health} />
-              <span className="tag">{health === "waking"
-                  ? "Waking the graph"
-                  : snapshot.source === "saved"
-                    ? "Graph offline · saved copy shown"
-                    : "Graph unreachable"}</span>
+              <span className="status-dot" data-state={health === "down" ? "down" : "ok"} />
+              <span className="tag">{health === "down" ? "Graph catalog unavailable" : "Live agent · TigerGraph"}</span>
             </span>
           )}
           <a className="signature" href="https://philipsimonderock.com" target="_blank" rel="noreferrer">

@@ -1,7 +1,6 @@
-# Netlify site for the STELLIUM console (base directory: web).
-# The API runs on Render; Netlify proxies it so the console calls its own origin: no CORS, and
-# the backend address can change without rebuilding the site. Replace the host if Render gives
-# the service a different name.
+# Netlify site for the STELLIUM console (base directory: web). The Round 2 console needs no API:
+# the canvas and the recorded answers are static files under /round2. The /api and /health
+# proxies below serve the Round 1 API on Render, which only the /ops page still reads.
 [build]
   command = "npm ci && npm run build"
   publish = "dist"
@@ -37,8 +36,8 @@
   to = "/index.html"
   status = 200
 
-# The Round 1 console, kept as an archive; the site itself opens on Round 2.
+# The old Round 1 console address now opens the console.
 [[redirects]]
   from = "/round1"
-  to = "/index.html"
-  status = 200
+  to = "/"
+  status = 301

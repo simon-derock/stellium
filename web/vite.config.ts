@@ -2,11 +2,12 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// In development the API runs on :8000; in production VITE_API_BASE points at the backend.
+// In development the live Round 2 agent (./serve.sh) runs on :8710 and the Round 1 API on :8000.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
+      "/api/r2": "http://127.0.0.1:8710",
       "/api": "http://127.0.0.1:8000",
       "/health": "http://127.0.0.1:8000",
     },
