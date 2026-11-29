@@ -412,6 +412,15 @@ def _lookup(tracer: Tracer, needle: str, kind: str) -> list[Mapping[str, Any]]:
     return list(printed[0][key])
 
 
+def _words_in(words: Sequence[str], name: Sequence[str]) -> bool:
+    # Every word of the asked name is a word of the candidate, or the start of one when it is a
+    # short form of three letters or more ("Doug Wilder" finds "Douglas Wilder").
+    return all(
+        any(part == word or (len(word) >= 3 and part.startswith(word)) for part in name)
+        for word in words
+    )
+
+
 def _resolve_name(tracer: Tracer, name: str, kind: str) -> list[Mapping[str, Any]]:
     # Exact folded name first; otherwise every word of the name must appear in the candidate
     # ("Gu Xinyi" finds "Xinyi Gu"). A lone surname resolves only when exactly one candidate
@@ -426,7 +435,7 @@ def _resolve_name(tracer: Tracer, name: str, kind: str) -> list[Mapping[str, Any
         return []
     longest = max(words, key=len)
     pool = candidates or (_lookup(tracer, longest, kind) if len(words) > 1 else [])
-    matches = [row for row in pool if set(words) <= set(fold(str(row["name"])).split())]
+    matches = [row for row in pool if _words_in(words, fold(str(row["name"])).split())]
     if len(words) == 1 and len(matches) != 1:
         return []
     return matches

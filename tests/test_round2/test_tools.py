@@ -8,6 +8,7 @@ from src.round2.plan import Args, FilmFilter
 from src.round2.tools import (
     NOT_IN_CORPUS,
     PARTIAL,
+    _resolve_name,
     athlete_medals,
     distinct_medal_nations,
     event_fact,
@@ -423,3 +424,12 @@ def test_any_colour_lists_every_medallist_in_podium_order() -> None:
         {"medal": "bronze", "athlete": "Mathis D", "noc": "FRA"},
         {"medal": "bronze", "athlete": "Marek W", "noc": "CRO"},
     ]
+
+
+def test_a_short_given_name_resolves_to_its_full_form() -> None:
+    rows = [{"kind": "Person", "id": "douglas wilder", "name": "Douglas Wilder", "doc_id": "D"}]
+    tracer = stub_tracer({"lookup": _lookup("people", rows)})
+    assert [row["name"] for row in _resolve_name(tracer, "Doug Wilder", "Person")] == [
+        "Douglas Wilder"
+    ]
+    assert _resolve_name(tracer, "Do Wilder", "Person") == []
