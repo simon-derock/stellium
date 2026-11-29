@@ -12,7 +12,7 @@
 
 TigerGraph Agentic GraphRAG Hackathon 2026, Round 2 · Built by Philip Simon Derock
 
-**[Round 2 write-up, results and every public answer's trace](https://stellium.philipsimonderock.com/round2)** · [Round 1 write-up](https://stellium.philipsimonderock.com/blog)
+**[stellium.philipsimonderock.com](https://stellium.philipsimonderock.com)**: the write-up, the results and every public answer with its full trace
 
 </div>
 
@@ -229,12 +229,28 @@ judge against the published answer; a `not_in_corpus` reply to an answerable que
 
 ## Limitations
 
-- Prose answers vary in wording between runs (facts, status, citations and trace shape held
-  across repeated runs: 50/50 status, 50/50 trace shape).
+- Prose answers vary in wording between runs. A full public re-run reproduced 50/50 statuses,
+  49/50 TigerGraph query sequences, 49/50 citation sets and 44/50 answers word for word.
+- Two dev questions still miss: an event asked by a description instead of its name ("two-man
+  1000 m kayak sprint" for K-2 1000 m), and a governor asked by term dates alone.
 - Team medals in flattened infobox fields are credited to the nation, never to an athlete.
 - One public question (r2-pub-048) is still answered where the key expects `partial`.
 
-Round 1 (submitted 3 October 2026): [`docs/round1/README.md`](docs/round1/README.md), tag
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `build.sh`, `run.sh`, `ask.sh` | build the graph, answer a question file, ask one question with its trace |
+| [`src/round2/`](src/round2/) | the Round 2 system: parsers, schema, loader, installed queries, tools, planner, composer, validator, traces, metrics |
+| [`tests/test_round2/`](tests/test_round2/) | unit and boundary tests with scripted TigerGraph and LLM stubs |
+| [`submission/round2/`](submission/round2/) | the submitted answers, metrics, query logs and graph counts |
+| [`benchmarks/round2/`](benchmarks/round2/) | the dev set and its results, and the public re-run used for repeatability |
+| [`scripts/`](scripts/) | `check_submission.py`, `reproduce.py`, `export_round2_site.py` (and Round 1 tools) |
+| [`data/round2/`](data/round2/) | build caches: source-record extractions and section embeddings, so a rebuild needs no model call |
+| [`web/`](web/) | the site: the Round 2 write-up at `/`, the Round 1 console archived at `/round1` |
+
+Round 1 (submitted 3 October 2026) is archived: its code is under `src/` outside `src/round2/`,
+its write-up is [`docs/round1/README.md`](docs/round1/README.md), and its code is tagged
 `round1-final`.
 
 ## License
