@@ -16,6 +16,10 @@ TigerGraph Agentic GraphRAG Hackathon 2026, Round 2 · Built by Philip Simon Der
 
 </div>
 
+<p align="center"><img src="docs/images/round2-ask.gif" alt="The STELLIUM console: the graph forms, a question is typed, the agent answers Sven Kramer with its trace (plan, one TigerGraph medals query, a match in code), and the camera moves to the cited event and its editions" width="100%"></p>
+
+<p align="center"><img src="docs/images/round2-sources.gif" alt="A question about LA 2028 sources that disagree: the agent reads the event's evidence pack from TigerGraph, answers from the most authoritative records, and the Sources view shows every LA 2028 record linked to its publisher and the events it reports on" width="100%"></p>
+
 ---
 
 ## The idea
@@ -36,14 +40,14 @@ trust and as of when. STELLIUM treats every question as a set of facts to **prov
 
 | | Public (50) | Hidden (50) | Dev (52, own) |
 |---|---:|---:|---:|
-| Accuracy (fact-level, see method) | **96.3%** | scored by the organisers | **92.2%** |
+| Accuracy (fact-level, see method) | **97.1%** | scored by the organisers | **92.8%** |
 | Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | | 51 / 52 |
-| Citation precision / recall vs gold documents | 0.97 / 0.94 | | 0.93 / 0.92 |
+| Citation precision / recall vs gold documents | 0.97 / 0.95 | | 0.97 / 0.93 |
 | Answers with a TigerGraph step | 50 / 50 | 50 / 50 | 52 / 52 |
-| LLM calls per question | 1.40 | 1.42 | 1.73 |
-| Tokens per question | 3,706 | 3,697 | 4,050 |
-| Latency p50 / p95 | 2.5 s / 6.8 s | 2.8 s / 6.8 s | 3.2 s / 8.1 s |
-| Cost for the set | $0.55 | $0.55 | $0.63 |
+| LLM calls per question | 1.42 | 1.42 | 1.71 |
+| Tokens per question | 3,790 | 3,711 | 4,066 |
+| Latency p50 / p95 | 3.1 s / 7.2 s | 4.3 s / 9.2 s | 4.9 s / 8.3 s |
+| Cost for the set | $0.56 | $0.55 | $0.63 |
 
 Public and hidden are the submitted runs ([`metrics.json`](submission/round2/metrics.json)), one
 after the other with the tagged code.
@@ -54,12 +58,12 @@ judges run in the live call. Re-running all 50 public questions on the tagged co
 
 | Reproduced | Status | TigerGraph queries (name and parameters, in order) | Citations | Answer text | Accuracy |
 |---|---:|---:|---:|---:|---:|
-| Submitted run vs re-run | 50 / 50 | 49 / 50 | 49 / 50 | 44 / 50 | 96.3% vs 96.7% |
+| Submitted run vs re-run | 50 / 50 | 49 / 50 | 49 / 50 | 44 / 50 | 97.1% vs 96.8% |
 
 The answers that differ are prose ones, reworded with the same facts ("2028-07-24 05:15 UTC"
 against "05:15 UTC on 24 July 2028"): the model runs at temperature 0 with a fixed seed, but its
 wording is not byte-identical between calls. Across all public runs of the final code accuracy
-stayed within 96.3–97.1%. [`scripts/check_submission.py`](scripts/check_submission.py) checks
+stayed within 96.8–97.1%. [`scripts/check_submission.py`](scripts/check_submission.py) checks
 both answer files, the query logs and `metrics.json` against every format rule in the brief.
 
 **Dev set.** [`benchmarks/round2/dev_questions.jsonl`](benchmarks/round2/dev_questions.jsonl) was
@@ -75,13 +79,15 @@ one film -> that writer's other film -> its composer), paraphrased medals and su
 about 72%: film credits lived only in the infobox, which section text leaves out, and one long
 passage could push the right film out of the evidence. Film vertices now keep their credits and
 text search reads them for every film it lands on, and each passage gets a fair share of the
-evidence budget; dev rose from 86.8% to 92.2% with public unchanged. Still missed: a kayak event
-asked as "two-man 1000 m kayak sprint", and one governor asked by dates alone.
+evidence budget; dev rose from 86.8% to 92.2% with public unchanged. A live test in the console
+then asked "Who composed the music for Gattaca?": a named film goes to `film_facts`, which could
+not read credits, so it now can (dev 92.8%, public 97.1%). Still missed: a kayak event asked as
+"two-man 1000 m kayak sprint", and one governor asked by dates alone.
 
 The hidden set was only run at freeze and only checked for format, never read for content. It was
-run three times in all, each time with the final code of that moment: the first format check found
-one answer with no TigerGraph step (now a text-search fallback), and the dev-set expansion above
-led to the credits fix.
+run four times in all, each time with the final code of that moment: the first format check found
+one answer with no TigerGraph step (now a text-search fallback), and the dev-set expansion and
+the live test above led to the two credits fixes.
 
 ## Architecture
 
@@ -100,7 +106,7 @@ flowchart LR
   TG --- E
 ```
 
-32 of the 50 public questions need one LLM call (the plan); the rest need a second one to write
+31 of the 50 public questions need one LLM call (the plan); the rest need a second one to write
 prose. All graph work runs in installed queries, so answering a question sends query names and
 parameters only (4–25 ms per query on the local server).
 
