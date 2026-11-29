@@ -568,6 +568,9 @@ def film_facts(tracer: Tracer, args: Args) -> Outcome | None:
             values[name] = directors[0] if len(directors) == 1 else directors or None
         elif name == "year":
             values[name] = None if int(attrs["year"]) == UNKNOWN_NUMBER else int(attrs["year"])
+        elif name == "credits":
+            # The infobox credits kept on the Film vertex: who wrote, scored, shot or starred.
+            values[name] = attrs.get("credits") or None
         else:
             values[name] = attrs[f"{name}_raw"] or None
     known = {name: value for name, value in values.items() if value is not None}

@@ -15,6 +15,7 @@ from src.round2.tools import (
     event_winners,
     events_won_by_nation,
     extreme_event,
+    film_facts,
     films_by_director,
     nation_medal_leader,
     participation_trend,
@@ -433,3 +434,21 @@ def test_a_short_given_name_resolves_to_its_full_form() -> None:
         "Douglas Wilder"
     ]
     assert _resolve_name(tracer, "Do Wilder", "Person") == []
+
+
+def test_film_facts_reads_the_credits_on_the_film_vertex() -> None:
+    rows = [{"kind": "Film", "id": "gattaca", "name": "Gattaca", "doc_id": "gattaca"}]
+    film = {
+        "v_id": "gattaca",
+        "attributes": {"title": "Gattaca", "year": 1997, "credits": "Music by: Michael Nyman."},
+    }
+    tracer = stub_tracer(
+        {
+            "lookup": _lookup("films", rows),
+            "film_detail": lambda params: [{"films": [film]}, {"directed": []}],
+        }
+    )
+    outcome = film_facts(tracer, Args(film="Gattaca", fields=("credits",)))
+    assert outcome is not None
+    assert (outcome.status, outcome.answer) == ("answered", "Music by: Michael Nyman.")
+    assert outcome.citations == ("gattaca",)

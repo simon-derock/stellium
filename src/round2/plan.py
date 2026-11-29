@@ -29,7 +29,10 @@ TOOLS: Mapping[str, str] = {
     "(athlete, year?, colour?, sport?)",
     "films_by_director": "films a director made, optionally filtered by year or by gross versus "
     "budget (director, film_filter?, answer_shape)",
-    "film_facts": "director, year, budget or gross of a named film (film, fields)",
+    "film_facts": (
+        "director, year, budget, gross or credits (writers, cast, music, cinematography,"
+        " editing, producers, studio) of a named film (film, fields)"
+    ),
     "succession": "predecessors and successors of an officeholder in an office (person, office, "
     "paths)",
     "office_holders": "who held an office in a given year, or every holder of it (office, year?, "
@@ -45,7 +48,7 @@ TOOLS: Mapping[str, str] = {
 
 _COLOURS = ("gold", "silver", "bronze", "any")
 _ATTRIBUTES = ("nations", "competitors", "venue", "dates")
-_FILM_FIELDS = ("director", "year", "budget", "gross")
+_FILM_FIELDS = ("director", "year", "budget", "gross", "credits")
 _FILTER_FIELDS = ("year", "budget", "gross", "gross_to_budget")
 _OPS = ("<", "<=", ">", ">=", "==")
 
