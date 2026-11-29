@@ -265,8 +265,8 @@ export function BenchmarkPage({ data, themeKey }: Props) {
         number below is read from a committed results document, with the commit that produced it.
       </p>
       <p className="r2-callout">
-        This page covers Round 1, the three-pipeline console. Round 2, an agent that weighs sources that disagree, has its
-        own write-up with results and every answer's trace: <a href="/round2">Round 2: when the sources disagree</a>.
+        This is the Round 1 archive: the three-pipeline console submitted on 3 October 2026. STELLIUM's Round 2 system, an
+        agent that weighs sources that disagree, is on the <a href="/">home page</a>.
       </p>
 
       <Section id="glance" title="At a glance">

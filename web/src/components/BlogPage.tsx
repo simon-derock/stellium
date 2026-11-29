@@ -58,10 +58,10 @@ export function BlogPage() {
         </a>
         <nav className="flex gap-1">
           <a className="nav-cta" href="/">
-            Live demo
-          </a>
-          <a className="nav-cta" href="/round2">
             Round 2
+          </a>
+          <a className="nav-cta" href="/round1">
+            Round 1 console
           </a>
           <a className="nav-cta" href={REPO} target="_blank" rel="noreferrer">
             GitHub
@@ -81,7 +81,7 @@ export function BlogPage() {
         <p className="mt-5 text-[13.5px] text-[color:var(--faint)]">Philip Simon Derock · 3 October 2026 · 7 min read</p>
         <p className="r2-callout">
           This is the Round 1 write-up. STELLIUM went on to Round 2, where sources disagree and some questions have no
-          answer: <a href="/round2">read the Round 2 write-up</a>.
+          answer: <a href="/">read the Round 2 write-up</a>.
         </p>
 
         <Figure

@@ -333,7 +333,7 @@ export function App() {
                 {m.name}
               </button>
             ))}
-            <a className="nav-item" href="/round2">
+            <a className="nav-item" href="/">
               Round 2
             </a>
             <a className="nav-cta" href={REPO_URL} target="_blank" rel="noreferrer" aria-label="Source on GitHub">
