@@ -105,9 +105,8 @@ _COMPOSE_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "item": {"type": "string"},
                     "established": {"type": "boolean"},
-                    "settled_by": {"type": "string", "enum": ["stated", "verdict", "absence"]},
                 },
-                "required": ["item", "established", "settled_by"],
+                "required": ["item", "established"],
             },
         },
         "status": {"type": "string", "enum": [ANSWERED, PARTIAL, NOT_IN_CORPUS]},
@@ -127,13 +126,7 @@ Return JSON:
   only when the evidence states it; when the evidence shows it is unknown, unverified, not
   recorded or only claimed, it is not established. A verdict (yes or no, whether a source is
   right, whether one record supersedes another, why two sources differ) is established when
-  the evidence lets you decide it, including when the answer is no. "What is confirmed",
-  "the official figure" or "the verified value" is a fact, not a verdict: when the evidence
-  shows nothing confirms it, that item is not established.
-  settled_by says how: "stated" when the evidence states the fact or value, "verdict" when you
-  decided a yes/no, which-source or why question from it, "absence" when the evidence only shows
-  the fact is unknown, unconfirmed, unrecorded or merely claimed. If your answer to an item is
-  that nothing confirms, records or verifies it, that item is settled_by "absence".
+  the evidence lets you decide it, including when the answer is no.
 - status: "answered" when the evidence answers everything asked; "partial" when it answers part
   of what is asked and the rest is not established; "not_in_corpus" when the evidence does not
   establish what is asked. When the question asks for a specific value (a number, a duration, a
@@ -164,8 +157,7 @@ describes and when a decision took effect (local time and UTC).
   lower-authority record that contradicts them is wrong or out of date: say what it misread
   or repeats.
 - When the question asks what is confirmed, verified or official and no record confirms it,
-  list that as its own asked item and mark it not established (finding that nothing is
-  confirmed does not establish it): the status is partial when other parts are answered.
+  that part is not established: the status is partial when other parts are answered.
 - Name each claim or record you weigh and who issued it, and give the figures the authoritative
   records state alongside the ones asked for (for example nations with competitors).
 - Give times as the records state them, with their zone, and say which kind of time it is
@@ -181,12 +173,7 @@ def status_from_slots(data: Mapping[str, Any]) -> str:
         item for item in data.get("asked") or [] if isinstance(item, Mapping) and item.get("item")
     ]
     if asked:
-        # An item the evidence settles only by showing it is unknown or unconfirmed is not
-        # established, whatever the model's flag says.
-        established = sum(
-            item.get("established") is True and item.get("settled_by") != "absence"
-            for item in asked
-        )
+        established = sum(item.get("established") is True for item in asked)
         if established == len(asked):
             return ANSWERED
         return PARTIAL if established else NOT_IN_CORPUS
@@ -288,7 +275,6 @@ def compose(
         cited = _supporting(answer, evidence)
     asked = "; ".join(
         f"{item.get('item')}: {'established' if item.get('established') else 'not established'}"
-        f" ({item.get('settled_by', '?')})"
         for item in data.get("asked") or []
         if isinstance(item, Mapping)
     )

@@ -361,11 +361,3 @@ def test_search_text_reads_credits_of_films_it_lands_on() -> None:
     assert outcome.answer == "George Fenton"
     assert "Groundhog Day – Infobox credits\nMusic by: Fenton." in chat.sent[0][-1]["content"]
     assert "film_detail" in [step.tool for step in tracer.steps]
-
-
-def test_an_item_settled_only_by_absence_is_not_established() -> None:
-    reply = _reply("Claims of 11 and 14 minutes; nothing official.", ["S1"], True, True)
-    reply["asked"][1]["settled_by"] = "absence"
-    assert status_from_slots(reply) == "partial"
-    reply["asked"][1]["settled_by"] = "verdict"
-    assert status_from_slots(reply) == "answered"
