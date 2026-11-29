@@ -32,32 +32,54 @@ trust and as of when. STELLIUM treats every question as a set of facts to **prov
 
 ## Results
 
-| | Public (50) | Hidden (50) | Dev (30, own) |
+| | Public (50) | Hidden (50) | Dev (52, own) |
 |---|---:|---:|---:|
-| Accuracy (fact-level, see method) | **96.7%** | scored by the organisers | **98.5%** |
-| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | | 30 / 30 |
-| Citation precision / recall vs gold documents | 0.97 / 0.94 | | 0.93 / 0.90 |
-| Answers with a TigerGraph step | 50 / 50 | 50 / 50 | 30 / 30 |
-| LLM calls per question | 1.40 | 1.42 | 1.50 |
-| Tokens per question | 3,698 | 3,663 | 4,035 |
-| Latency p50 / p95 | 3.5 s / 9.1 s | 3.2 s / 7.8 s | 2.7 s / 23.2 s |
-| Cost for the set | $0.55 | $0.55 | $0.36 |
+| Accuracy (fact-level, see method) | **96.3%** | scored by the organisers | **92.2%** |
+| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | | 51 / 52 |
+| Citation precision / recall vs gold documents | 0.97 / 0.94 | | 0.93 / 0.92 |
+| Answers with a TigerGraph step | 50 / 50 | 50 / 50 | 52 / 52 |
+| LLM calls per question | 1.40 | 1.42 | 1.73 |
+| Tokens per question | 3,706 | 3,697 | 4,050 |
+| Latency p50 / p95 | 2.5 s / 6.8 s | 2.8 s / 6.8 s | 3.2 s / 8.1 s |
+| Cost for the set | $0.55 | $0.55 | $0.63 |
 
 Public and hidden are the submitted runs ([`metrics.json`](submission/round2/metrics.json)), one
-after the other with the tagged code. Across repeated public runs of the same code accuracy
-stayed within 96.7–97.1%; prose wording and the planner's tool choice on a few source-record
-questions are what vary. The dev p95 is one slow model call.
+after the other with the tagged code.
 
-The dev set ([`benchmarks/round2/dev_questions.jsonl`](benchmarks/round2/dev_questions.jsonl))
-was written from the corpus to test generalisation: other sports, athletes, films and governors,
-and the eight LA 2028 source-record scenarios that no public question touches (badge counts vs
-starters, projected vs certified splits, a nationality transfer after the Games, a legacy feed
-that holds one bronze, a time zone mistaken for a delay, a closed equipment query, an unrecorded
-family relationship, a heat-moved final with a stale ticket email). The hidden set was run only
-at freeze and only checked for format, never read for content. It was run a second time once:
-the format check found one answer whose trace had no TigerGraph step (the plan had left out the
-name its tool needs), so such plans now fall back to text search, and both sets were re-run with
-that code.
+**Repeatability.** [`scripts/reproduce.py`](scripts/reproduce.py) re-runs submitted questions
+through the same agent and compares each new line with the submitted one; it is the check the
+judges run in the live call. Re-running all 50 public questions on the tagged code:
+
+| Reproduced | Status | TigerGraph queries (name and parameters, in order) | Citations | Answer text | Accuracy |
+|---|---:|---:|---:|---:|---:|
+| Submitted run vs re-run | 50 / 50 | 49 / 50 | 49 / 50 | 44 / 50 | 96.3% vs 96.7% |
+
+The answers that differ are prose ones, reworded with the same facts ("2028-07-24 05:15 UTC"
+against "05:15 UTC on 24 July 2028"): the model runs at temperature 0 with a fixed seed, but its
+wording is not byte-identical between calls. Across all public runs of the final code accuracy
+stayed within 96.3–97.1%. [`scripts/check_submission.py`](scripts/check_submission.py) checks
+both answer files, the query logs and `metrics.json` against every format rule in the brief.
+
+**Dev set.** [`benchmarks/round2/dev_questions.jsonl`](benchmarks/round2/dev_questions.jsonl) was
+written from the corpus to test generalisation. Its first 30 questions cover other sports,
+athletes, films and governors, and the eight LA 2028 source-record scenarios that no public
+question touches (badge counts vs starters, projected vs certified splits, a nationality transfer
+after the Games, a legacy feed that holds one bronze, a time zone mistaken for a delay, a closed
+equipment query, an unrecorded family relationship, a heat-moved final with a stale ticket email).
+The other 22 ask the way a person would in the live call: films described by their plot ("the
+1993 comedy where a TV weatherman relives the same day"), two-hop questions (the screenwriter of
+one film -> that writer's other film -> its composer), paraphrased medals and successions, and honesty traps
+(the Titanic is mentioned in 33 articles, but none states who scored it). Those 22 first scored
+about 72%: film credits lived only in the infobox, which section text leaves out, and one long
+passage could push the right film out of the evidence. Film vertices now keep their credits and
+text search reads them for every film it lands on, and each passage gets a fair share of the
+evidence budget; dev rose from 86.8% to 92.2% with public unchanged. Still missed: a kayak event
+asked as "two-man 1000 m kayak sprint", and one governor asked by dates alone.
+
+The hidden set was only run at freeze and only checked for format, never read for content. It was
+run three times in all, each time with the final code of that moment: the first format check found
+one answer with no TigerGraph step (now a text-search fallback), and the dev-set expansion above
+led to the credits fix.
 
 ## Architecture
 
@@ -89,7 +111,7 @@ proves the live vertex and edge counts equal the counts built in memory before i
 | Document | Parser (corpus text only) | Becomes |
 |---|---|---|
 | Olympic event articles (2,750) | title facets, infobox medals (shared bronzes, team fields, nation-only fields, unawarded medals), participation counts, LA 2028 result tables, titled sections | `Event` → `Games`, `Sport`, `EventSeries`, `Venue`; `Athlete -WON→ Event` (individual medals only); `Noc -MEDAL_FOR→ Event` (every medal); `ResultRow` |
-| Films (549) | directors, release year, budget and gross as ranges with currency | `Film`, `Person -DIRECTED→ Film` |
+| Films (549) | directors, release year, budget and gross as ranges with currency, and the infobox credits (writers, cast, music, cinematography, editing) as text | `Film`, `Person -DIRECTED→ Film` |
 | Officeholders (73) | numbered term groups, ordinals ("69th and 71st"), inherited offices flagged | `OfficeTerm`, `Person -HELD→ OfficeTerm`, `Person -SUCCEEDED→ Person` |
 | LA 2028 source records (39) | `Source:` and `Published:` lines with zone → UTC | `SourceRecord -PUBLISHED_BY→ Source`, `-ABOUT→ Event`, `-MENTIONS→ Athlete` |
 | Every document (3,530) | sections split at headings | `Document -HAS_SECTION→ Section`, each section with a 512-d `embedding` (HNSW, cosine) |
@@ -134,7 +156,8 @@ not `4 × 400`), and loose on wording (`10 m` = `10 metre`, a mountain bike race
    people and films that no public question mentions.
 2. **Execute.** The tool runs its installed queries. Structured tools finish here, with no
    second LLM call. A film without its own article, or a plan missing the name its tool needs
-   (so the tool cannot query the graph), falls back to hybrid text search; text hits on
+   (so the tool cannot query the graph), falls back to hybrid text search. Text search hops from
+   the sections it finds to their Film vertices to read each film's credits; text hits on
    source records hop through `ABOUT` edges to the full evidence pack of their event.
 3. **Weigh.** For records, code computes court notes: the authority order, records stating the
    same moment in different zones (18:30 PDT and 01:30 UTC the next day), and records whose data
@@ -194,7 +217,7 @@ judge against the published answer; a `not_in_corpus` reply to an answerable que
 ## Engineering
 
 - `src/round2/`: 31 modules, strict mypy, ruff, vulture and bandit clean;
-  `tests/test_round2/`: 222 tests, including scripted TigerGraph and LLM stubs for every tool.
+  `tests/test_round2/`: 226 tests, including scripted TigerGraph and LLM stubs for every tool.
 - Hybrid retrieval was measured on 10 probe questions worded unlike the corpus (6 answerable,
   4 not in the corpus): literal search alone 50%, hybrid 86.7%, with all 4 unanswerable ones
   still `not_in_corpus`; public and dev were unchanged within run-to-run variance.
