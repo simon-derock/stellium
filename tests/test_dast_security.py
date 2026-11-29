@@ -123,7 +123,7 @@ def test_path_traversal_defense() -> None:
             raise PermissionError(f"Directory traversal detected: {path_str}")
         return target
 
-    base = Path("/media/simon/95a57c58-f902-4aed-8741-2e176150b662/stellium")
+    base = Path(__file__).resolve().parents[1]
     # Valid relative path inside base
     valid = safe_resolve_corpus_path("hackathon-resources/corpus/corpus.jsonl", base)
     assert valid.exists() or str(valid).startswith(str(base))

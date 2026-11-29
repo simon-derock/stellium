@@ -95,3 +95,5 @@ X_POST.md
 
 # Round 2 hackathon folder: the organisers ship the corpus and questions; build.sh takes its path
 /round2/
+# SQLite in-memory session files some tools leave behind
+:memory:*
