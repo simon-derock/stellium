@@ -408,6 +408,15 @@ main[data-scheme="dark"] { color-scheme: dark; }
   .lane-answer { margin-top: 6px; font-size: 17px; font-weight: 500; line-height: 1.35; letter-spacing: -0.01em; overflow-wrap: anywhere; }
   .lane-meta { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12.5px; color: var(--faint); }
   .lane-meta b { color: var(--soft); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .lane-status { margin-left: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--hair); font-size: 11px; font-weight: 500; color: var(--soft); }
+  .lane-status[data-status="answered"] { color: var(--accent); border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+  .lane-status[data-status="not_in_corpus"] { color: var(--faint); }
+  .lane-list { margin: 0; padding-left: 16px; font-size: 14.5px; line-height: 1.45; }
+  .lane-list li { margin: 3px 0; }
+  .lane-why { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--soft); }
+  .lane-origin { margin-top: 10px; font-size: 11.5px; color: var(--faint); }
+  .trace-step[data-graph="yes"] .trace-thought { color: var(--accent); }
+  .r2-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline dotted; }
   .chip { border: 1px solid var(--hair); border-radius: 999px; padding: 2px 9px; font-family: var(--font-mono); font-size: 11.5px; color: var(--soft); transition: color 180ms ease, border-color 180ms ease; }
   .chip:hover { color: var(--foreground); border-color: color-mix(in oklab, var(--foreground) 30%, transparent); }
 
