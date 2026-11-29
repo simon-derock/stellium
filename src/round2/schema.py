@@ -94,7 +94,7 @@ VERTICES: tuple[VertexType, ...] = (
         _attrs(
             "title STRING, year INT, budget_low DOUBLE, budget_high DOUBLE,"
             " budget_currency STRING, budget_raw STRING, gross_low DOUBLE,"
-            " gross_high DOUBLE, gross_currency STRING, gross_raw STRING"
+            " gross_high DOUBLE, gross_currency STRING, gross_raw STRING, credits STRING"
         ),
     ),
     # Directors and officeholders, plus predecessors and successors that only appear by name;

@@ -23,6 +23,28 @@ _AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _DIRECTOR_SEPARATORS = re.compile(r",|;| and |&")
+# Infobox credits kept as text on the Film vertex, so a text search that lands on a film's
+# article can read who wrote, scored, shot or starred in it (section text has no infobox).
+_CREDITS = (
+    ("director", "Directed by"),
+    ("writer", "Written by"),
+    ("screenplay", "Screenplay by"),
+    ("story", "Story by"),
+    ("based_on", "Based on"),
+    ("producer", "Produced by"),
+    ("starring", "Starring"),
+    ("narrator", "Narrated by"),
+    ("music", "Music by"),
+    ("cinematography", "Cinematography"),
+    ("editing", "Edited by"),
+    ("studio", "Studio"),
+    ("production_companies", "Production companies"),
+    ("distributor", "Distributed by"),
+    ("released", "Released"),
+    ("runtime", "Running time"),
+    ("country", "Country"),
+    ("language", "Language"),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +63,17 @@ class Film:
     year: int | None
     budget: Money | None
     gross: Money | None
+    credits: str = ""
+
+
+def film_credits(fields: dict[str, str]) -> str:
+    # "Directed by: Harold Ramis. Music by: George Fenton. ..." in the infobox's own wording.
+    lines = []
+    for key, label in _CREDITS:
+        value = " ".join(fields.get(key, "").replace("*", " ").split())
+        if value:
+            lines.append(f"{label}: {value}.")
+    return " ".join(lines)
 
 
 def parse_money(raw: str | None) -> Money | None:
@@ -89,4 +122,5 @@ def parse_film(doc: Doc) -> Film | None:
         year=int(released.group(1)) if released else None,
         budget=parse_money(box.get("budget")),
         gross=parse_money(box.get("gross")),
+        credits=film_credits(box.fields),
     )

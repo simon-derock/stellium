@@ -4,7 +4,14 @@ from __future__ import annotations
 import pytest
 
 from src.round2.corpus import Doc
-from src.round2.films import Money, film_title, parse_film, parse_money, split_directors
+from src.round2.films import (
+    Money,
+    film_credits,
+    film_title,
+    parse_film,
+    parse_money,
+    split_directors,
+)
 
 
 @pytest.mark.parametrize(
@@ -62,4 +69,12 @@ def test_parse_film_reads_the_box() -> None:
     assert film.gross.low / film.budget.high < 2
     assert (
         parse_film(Doc("Q1", "X", "[Infobox person]\n  name: X\n\nB", None, None, False, 1)) is None
+    )
+
+
+def test_film_credits_keep_the_people_fields_in_order() -> None:
+    fields = {"music": "George Fenton", "starring": "* Bill Murray, Andie MacDowell"}
+    fields |= {"director": "Harold Ramis", "budget": "$14.6 million"}
+    assert film_credits(fields) == (
+        "Directed by: Harold Ramis. Starring: Bill Murray, Andie MacDowell. Music by: George Fenton."
     )

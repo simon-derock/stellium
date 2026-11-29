@@ -259,6 +259,7 @@ def _add_film(graph: GraphData, film: Film, people: People) -> None:
         year=_number(film.year),
         **_money("budget", film.budget),
         **_money("gross", film.gross),
+        credits=film.credits,
     )
     graph.edge("DESCRIBED_IN", node, ("Document", film.doc_id))
     for director in film.directors:
