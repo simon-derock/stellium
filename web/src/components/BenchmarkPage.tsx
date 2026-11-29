@@ -264,6 +264,10 @@ export function BenchmarkPage({ data, themeKey }: Props) {
         The same questions answered three ways by one model, Cohere <code>command-a-03-2025</code>, at temperature 0. Every
         number below is read from a committed results document, with the commit that produced it.
       </p>
+      <p className="r2-callout">
+        This page covers Round 1, the three-pipeline console. Round 2, an agent that weighs sources that disagree, has its
+        own write-up with results and every answer's trace: <a href="/round2">Round 2: when the sources disagree</a>.
+      </p>
 
       <Section id="glance" title="At a glance">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">

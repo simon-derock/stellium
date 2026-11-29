@@ -65,6 +65,10 @@ export function DocsPage({ stats }: { stats: GraphStats | null }) {
         retrieval, a fixed GraphRAG pipeline, and an agent that plans over typed TigerGraph tools. Same model, same corpus,
         same questions; the difference is how much of the work the graph does.
       </p>
+      <p className="r2-callout">
+        This page covers Round 1, the three-pipeline console. Round 2, an agent that weighs sources that disagree, has its
+        own write-up with results and every answer's trace: <a href="/round2">Round 2: when the sources disagree</a>.
+      </p>
 
       <Section id="overview" title="Overview">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
