@@ -85,9 +85,12 @@ not read credits, so it now can (dev 92.8%, public 97.1%). Still missed: a kayak
 "two-man 1000 m kayak sprint", and one governor asked by dates alone.
 
 The hidden set was only run at freeze and only checked for format, never read for content. It was
-run four times in all, each time with the final code of that moment: the first format check found
+run five times in all, each time with the final code of that moment: the first format check found
 one answer with no TigerGraph step (now a text-search fallback), and the dev-set expansion and
-the live test above led to the two credits fixes.
+the live test above led to the two credits fixes. The fifth run tested a stricter status rule
+(an item settled only by missing evidence is never established): public status reached 50/50, but
+a re-run of the same code turned a "why" answer into `not_in_corpus`, so the rule was reverted
+and the fourth run's files are the submission.
 
 ## Architecture
 
