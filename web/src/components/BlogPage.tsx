@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Wordmark } from "./Wordmark";
 
 // The write-up at /blog: what was built, what the numbers say, and when an agent is worth it.
-// Figures here are the published results; the Benchmark page reads the same documents live.
+// Figures here are the Round 1 results as published on 3 October 2026.
 const SITE = "https://stellium.philipsimonderock.com";
 const REPO = "https://github.com/simon-derock/stellium";
 
@@ -190,7 +190,7 @@ export function BlogPage() {
           <Figure
             src="/blog/verdict.webp"
             alt="The Benchmark page's verdict table, computed from the published results"
-            caption="The same verdict on the live Benchmark page, computed from the committed results files."
+            caption="The same verdict on the Round 1 Benchmark page, computed from the committed results files."
           />
         </section>
 
@@ -250,11 +250,11 @@ export function BlogPage() {
         <section className="reveal">
           <h2>Checking the work</h2>
           <p>
-            Every number on the Benchmark page is read from a committed results file that records the commit, model and
+            Every number on the Round 1 Benchmark page was read from a committed results file that records the commit, model and
             dataset hash behind it. When I replaced the local reranker with Cohere Rerank, I re-ran every result that touches
-            reranking and documented why the rest cannot change. The project has 246 commits since 25 September, 351 tests,
-            and a CI gate with strict typing, linting, security scanning and a dependency audit on every push. The live
-            console has per-visitor limits, a strict content security policy, and a private status page.
+            reranking and documented why the rest cannot change. At submission the project had 246 commits since 25 September,
+            351 tests, and a CI gate with strict typing, linting, security scanning and a dependency audit on every push. The
+            live console had per-visitor limits, a strict content security policy, and a private status page.
           </p>
         </section>
 
@@ -267,10 +267,10 @@ export function BlogPage() {
           </p>
           <div className="mt-8 flex flex-wrap gap-2">
             <a className="nav-cta" href="/">
-              Try the live demo
+              The Round 2 console
             </a>
-            <a className="nav-cta" href="/?tab=benchmark">
-              Benchmark
+            <a className="nav-cta" href="/round2">
+              Round 2 write-up
             </a>
             <a className="nav-cta" href={REPO} target="_blank" rel="noreferrer">
               Source on GitHub
