@@ -67,6 +67,7 @@ const SECTIONS = [
   ["results", "Results"],
   ["changed", "What changed"],
   ["how", "How it answers"],
+  ["graph", "The graph"],
   ["sources", "Sources that disagree"],
   ["repeat", "Repeatability"],
   ["dev", "New questions"],
@@ -153,7 +154,7 @@ export function Round2Page() {
   const [filter, setFilter] = useState<Filter>("all");
 
   useEffect(() => {
-    document.title = "Round 2: when the sources disagree · STELLIUM";
+    document.title = "STELLIUM · Agentic GraphRAG on TigerGraph when the sources disagree";
     fetch("/round2/data.json")
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then((body: Data) => setData(body))
@@ -201,8 +202,8 @@ export function Round2Page() {
           <Wordmark />
         </a>
         <nav className="flex gap-1">
-          <a className="nav-cta" href="/blog">
-            Round 1
+          <a className="nav-cta" href="/round1">
+            Round 1 archive
           </a>
           <a className="nav-cta" href={TREE} target="_blank" rel="noreferrer">
             GitHub
@@ -358,6 +359,39 @@ export function Round2Page() {
               </ol>
             </section>
 
+            <section id="graph" className="reveal">
+              <h2>The graph</h2>
+              <p>
+                <code>./build.sh corpus.jsonl</code> drops and recreates the graph, loads every document, embeds every
+                section into TigerGraph's HNSW vector index, installs the queries, and proves the live counts equal the
+                counts built in memory. Counts after loading the corpus:
+              </p>
+              <div className="r2-counts">
+                {(["vertices", "edges"] as const).map((kind) => (
+                  <div key={kind} className="ledger-wrap">
+                    <table className="ledger">
+                      <thead>
+                        <tr>
+                          <th>{kind === "vertices" ? "Vertex type" : "Edge type"}</th>
+                          <th className="num">Count</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(data.graph[kind])
+                          .sort((a, b) => b[1] - a[1])
+                          .map(([name, count]) => (
+                            <tr key={name}>
+                              <td className="mono">{name}</td>
+                              <td className="num">{n(count)}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+            </section>
+
             <section id="sources" className="reveal">
               <h2>Sources that disagree</h2>
               <p>
@@ -479,6 +513,17 @@ uv run python -m scripts.reproduce submission/round2/answers_hidden.jsonl questi
             </section>
           </>
         )}
+
+        <footer className="r2-footer">
+          <a href={REPO} target="_blank" rel="noreferrer">
+            Source on GitHub
+          </a>
+          <a href="/round1">Round 1 console (archive)</a>
+          <a href="/blog">Round 1 write-up</a>
+          <a href="https://philipsimonderock.com" target="_blank" rel="noreferrer">
+            Built by Philip Simon Derock
+          </a>
+        </footer>
       </article>
     </div>
   );
