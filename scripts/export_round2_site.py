@@ -11,6 +11,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from src.round2.build import read_records
+from src.round2.corpus import read_corpus
+from src.round2.graphdata import GraphData, build_graph
 from src.round2.llm import CohereChat, model_from_env
 from src.round2.metrics import read_answers
 from src.round2.score import llm_judge, score_run
@@ -18,6 +21,7 @@ from src.round2.score import llm_judge, score_run
 SUBMISSION = Path("submission/round2")
 RESULTS = Path("benchmarks/round2/results")
 OUT = Path("web/public/round2/data.json")
+CATALOG = Path("web/public/round2/catalog.json")
 # Trace fields the page shows; the rest (started_at, notes) stay in the repo files.
 STEP_FIELDS = ("step", "tool", "tigergraph", "query", "params", "rows", "ms")
 
@@ -44,6 +48,103 @@ def _reproduced(path: Path) -> dict[str, str]:
         if line.endswith(" reproduced"):
             key, _, value = line.partition(": ")
             rows[key] = value.removesuffix(" reproduced")
+    return rows
+
+
+def _int(value: Any) -> int:
+    try:
+        return int(str(value))
+    except ValueError:
+        return 0
+
+
+def catalog(graph: GraphData) -> dict[str, Any]:
+    # What the console canvas draws, read from the same graph data the build loads: events with
+    # their Games, sport and venue; films and directors; officeholders and their handovers; and
+    # the LA 2028 source records with their publisher and the events they are about.
+    v, edges = graph.vertices, list(graph.edges.values())
+
+    def targets(kind: str, source: str) -> list[str]:
+        return [e.target_id for e in edges if e.kind == kind and e.source_id == source]
+
+    events = [
+        [
+            event_id,
+            str(a.get("name", "")),
+            _int(a.get("year")),
+            str(a.get("season", "")),
+            str(a.get("sport", "")),
+            str(a.get("venue", "")),
+            1 if str(a.get("synthetic")) == "True" else 0,
+        ]
+        for event_id, a in sorted(v.get("Event", {}).items())
+    ]
+    people = v.get("Person", {})
+    directed: dict[str, list[str]] = {}
+    for e in edges:
+        if e.kind == "DIRECTED":
+            directed.setdefault(e.target_id, []).append(str(people[e.source_id]["name"]))
+    films = [
+        [film_id, str(a.get("title", "")), _int(a.get("year")), sorted(directed.get(film_id, []))]
+        for film_id, a in sorted(v.get("Film", {}).items())
+    ]
+    holder = {e.target_id: e.source_id for e in edges if e.kind == "HELD"}
+    terms: dict[str, list[Any]] = {}
+    for term_id, a in sorted(v.get("OfficeTerm", {}).items()):
+        person = people.get(holder.get(term_id, ""), {})
+        doc_id = term_id.split("#")[0]
+        terms.setdefault(doc_id, [str(person.get("name", ""))]).append(
+            [
+                str(a.get("office", "")),
+                _int(a.get("start_year")),
+                _int(a.get("end_year")),
+                str(a.get("predecessor", "")),
+                str(a.get("successor", "")),
+            ]
+        )
+    sources = v.get("Source", {})
+    records = [
+        [
+            record_id,
+            str(a.get("title", "")),
+            str(
+                sources.get(next(iter(targets("PUBLISHED_BY", record_id)), ""), {}).get("name", "")
+            ),
+            f"{a.get('published_local', '')} {a.get('zone', '')}".strip(),
+            str(a.get("finality", "")),
+            _int(a.get("authority")),
+            sorted(targets("ABOUT", record_id)),
+        ]
+        for record_id, a in sorted(v.get("SourceRecord", {}).items())
+    ]
+    offices = [[doc_id, rows[0], rows[1:]] for doc_id, rows in sorted(terms.items())]
+    return {"events": events, "films": films, "people": offices, "records": records}
+
+
+def _lines(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def recorded(questions: Path, answers: Path) -> list[dict[str, Any]]:
+    # A recorded run for the console's replay: question, answer line and trace, no grading.
+    asked = {row["qid"]: row for row in _lines(questions)}
+    rows = []
+    for line in _lines(answers):
+        rows.append(
+            {
+                "qid": line["qid"],
+                "question": asked[line["qid"]]["question"],
+                "status": line["status"],
+                "answer": line["answer"],
+                "explanation": line["explanation"],
+                "citations": line["citations"],
+                "tool": line.get("tool"),
+                "input_tokens": line["input_tokens"],
+                "output_tokens": line["output_tokens"],
+                "latency_ms": line["latency_ms"],
+                "trace": [_step(step) for step in line["trace"]],
+            }
+        )
     return rows
 
 
@@ -97,10 +198,22 @@ def main(argv: list[str] | None = None) -> int:
         "reproduced": _reproduced(RESULTS / "reproduce_public.txt"),
         "graph": _json(SUBMISSION / "graph_counts.json"),
         "answers": rows,
+        "dev_answers": recorded(
+            Path("benchmarks/round2/dev_questions.jsonl"), RESULTS / "answers_dev.jsonl"
+        ),
+        "hidden_answers": recorded(
+            args.questions_dir / "questions_hidden.jsonl", SUBMISSION / "answers_hidden.jsonl"
+        ),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{OUT}: {len(rows)} answers, graded {data['graded_accuracy_pct']}%")
+    docs = read_corpus(args.questions_dir / "corpus.jsonl")
+    shape = catalog(build_graph(docs, read_records(docs, os.environ)))
+    CATALOG.write_text(
+        json.dumps(shape, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    print(f"{CATALOG}: " + ", ".join(f"{len(rows)} {name}" for name, rows in shape.items()))
     return 0
 
 
