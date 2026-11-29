@@ -36,3 +36,9 @@
   from = "/round2"
   to = "/index.html"
   status = 200
+
+# The Round 1 console, kept as an archive; the site itself opens on Round 2.
+[[redirects]]
+  from = "/round1"
+  to = "/index.html"
+  status = 200
