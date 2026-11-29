@@ -1,0 +1,21 @@
+{
+  "public": {
+    "questions": 52,
+    "accuracy_pct": 92.2,
+    "accuracy_method": "Fact-level F1 against the published answers: structured answers are flattened into facts (each list row is one fact of all its values), so missing and extra items both cost; not_in_corpus questions score on status; free-text answers are graded by an LLM judge (command-a-03-2025) against the published answer; a not_in_corpus reply to an answerable question scores 0. Mean over the 50 public questions.",
+    "not_in_corpus_answers": 6,
+    "partial_answers": 1,
+    "input_tokens_total": 197019,
+    "output_tokens_total": 13558,
+    "tokens_per_question_avg": 4049.6,
+    "latency_ms_avg": 4668.2,
+    "latency_ms_p50": 3165,
+    "latency_ms_p95": 8116,
+    "llm_calls_per_question_avg": 1.73,
+    "tigergraph_queries_per_question_avg": 2.62,
+    "trace_steps_per_question_avg": 5.31,
+    "answers_with_tigergraph_step": 52,
+    "total_run_time_s": 242.7,
+    "cost_usd_total": 0.6274
+  }
+}
