@@ -1,6 +1,7 @@
 # Build the data file behind the site's Round 2 page from the committed result files: the
 # submitted metrics, graph counts, dev and re-run results, and every public answer with its
-# grade against the published answer and its full trace. Hidden answers are summarised only.
+# grade against the published answer and its full trace, plus the dev set's recorded run. The
+# hidden questions are the organisers'; the site shows only their summary metrics.
 #   uv run python -m scripts.export_round2_site QUESTIONS_DIR [--judge]
 from __future__ import annotations
 
@@ -200,9 +201,6 @@ def main(argv: list[str] | None = None) -> int:
         "answers": rows,
         "dev_answers": recorded(
             Path("benchmarks/round2/dev_questions.jsonl"), RESULTS / "answers_dev.jsonl"
-        ),
-        "hidden_answers": recorded(
-            args.questions_dir / "questions_hidden.jsonl", SUBMISSION / "answers_hidden.jsonl"
         ),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

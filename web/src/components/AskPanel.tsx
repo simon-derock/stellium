@@ -152,7 +152,8 @@ export function AskPanel({ initialQuestion, recorded, live, result, busy, error,
         <div className="welcome">
           <div className="welcome-title">That question has no recorded run here.</div>
           <p className="welcome-body">
-            This hosted console replays STELLIUM's recorded runs, all 152 questions with their real TigerGraph traces. New
+            This hosted console replays STELLIUM's recorded runs, {recorded.length} public and dev questions with their real
+            TigerGraph traces. New
             questions are answered live when the console runs beside TigerGraph (<code>./serve.sh</code>), as in the
             judging call. Try one of these:
           </p>
@@ -231,7 +232,7 @@ export function AskPanel({ initialQuestion, recorded, live, result, busy, error,
                 <div className="lane-origin">
                   {result.origin === "live"
                     ? "Answered live by the agent against TigerGraph."
-                    : `Recorded run · ${result.origin === "public" ? "public set" : result.origin === "dev" ? "dev set" : "hidden set"} · ${result.qid}`}
+                    : `Recorded run · ${result.origin === "public" ? "public set" : "dev set"} · ${result.qid}`}
                   {result.score !== undefined &&
                     ` · graded ${result.score.toFixed(2)} against the published answer`}
                 </div>

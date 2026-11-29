@@ -34,7 +34,7 @@ export interface R2Answer {
   score?: number;
   status_ok?: boolean;
   // Where the line came from: a recorded run, or the live agent.
-  origin?: "public" | "dev" | "hidden" | "live";
+  origin?: "public" | "dev" | "live";
 }
 
 export interface R2Metrics {
@@ -60,7 +60,6 @@ export interface R2Data {
   graph: { vertices: Record<string, number>; edges: Record<string, number>; totals: { vertices: number; edges: number } };
   answers: R2Answer[];
   dev_answers: R2Answer[];
-  hidden_answers: R2Answer[];
 }
 
 // [id, label, year, season, sport, venue, synthetic]
@@ -94,7 +93,6 @@ export const loadData = once(() =>
   json<R2Data>("/round2/data.json").then((data) => {
     data.answers.forEach((a) => (a.origin = "public"));
     data.dev_answers.forEach((a) => (a.origin = "dev"));
-    data.hidden_answers.forEach((a) => (a.origin = "hidden"));
     return data;
   }),
 );
@@ -403,7 +401,7 @@ export async function ask(question: string): Promise<R2Answer> {
   }
   const data = await loadData();
   const wanted = fold(question);
-  const hit = [...data.answers, ...data.dev_answers, ...data.hidden_answers].find((a) => fold(a.question) === wanted);
+  const hit = [...data.answers, ...data.dev_answers].find((a) => fold(a.question) === wanted);
   if (!hit) throw new NotRecorded(question);
   return hit;
 }

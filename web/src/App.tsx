@@ -146,7 +146,7 @@ export function App() {
     liveAvailable().then(setLive).catch(() => setLive(false));
   }, []);
   const recorded = useMemo(
-    () => (data ? [...data.answers, ...data.dev_answers, ...data.hidden_answers] : []),
+    () => (data ? [...data.answers, ...data.dev_answers] : []),
     [data],
   );
 
