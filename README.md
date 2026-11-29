@@ -5,12 +5,14 @@
 **Agentic GraphRAG on TigerGraph where every answer is a proof.**
 
 [![CI](https://github.com/simon-derock/stellium/actions/workflows/ci.yml/badge.svg)](https://github.com/simon-derock/stellium/actions)
-![Python](https://img.shields.io/badge/python-3.13-blue)
+![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![TigerGraph](https://img.shields.io/badge/TigerGraph-4.2.6-orange)
 ![Typed](https://img.shields.io/badge/mypy-strict-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 TigerGraph Agentic GraphRAG Hackathon 2026, Round 2 · Built by Philip Simon Derock
+
+**[Round 2 write-up, results and every public answer's trace](https://stellium.philipsimonderock.com/round2)** · [Round 1 write-up](https://stellium.philipsimonderock.com/blog)
 
 </div>
 
@@ -142,7 +144,7 @@ declaration renders the GSQL, validates every upserted row and lists the counted
 | `films_by_director`, `film_facts` | `lookup`, `films_of`, `film_detail` | year and money filters, including gross-to-budget ratios; a film with no article goes to text search |
 | `succession`, `office_holders` | `lookup`, `succession`, `office_terms` | predecessor/successor paths walked hop by hop, preferring offices the page states; holders by year |
 | `explain_event` | `events`, `event_detail`, `passages` | the event's own sections plus passages elsewhere that mention a name, ranked with BM25 |
-| `search_text` | `passages`, `similar_sections` | hybrid retrieval: sections that literally mention the name (BM25) and the sections nearest the question in TigerGraph's HNSW vector index, fused by reciprocal rank |
+| `search_text` | `passages`, `similar_sections`, `film_detail` | hybrid retrieval: sections that literally mention the name (BM25) and the sections nearest the question in TigerGraph's HNSW vector index, fused by reciprocal rank |
 | `source_records` | `events`, `lookup`, `evidence_pack` | the event article and every linked record, most authoritative first, an optional as-of cut-off, court notes |
 
 Event matching is strict on gender and every number (`+100 kg` is not `100 kg`, `4 × 100` is
@@ -177,7 +179,7 @@ Needs [uv](https://docs.astral.sh/uv/) (installs the locked environment, Python 
 
 ```bash
 cp .env.example .env              # TigerGraph and Cohere keys; local Docker works as is
-./build.sh corpus.jsonl            # ~3.5 min: graph, queries, verified counts
+./build.sh corpus.jsonl            # ~5 min: graph, queries, verified counts
 ./run.sh questions_public.jsonl answers_public.jsonl
 ./run.sh questions_hidden.jsonl answers_hidden.jsonl
 ./ask.sh "Was the LA 2028 men's triathlon final held at the time on the ticket email?"
