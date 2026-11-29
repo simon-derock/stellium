@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------ *
- * STELLIUM graph frame: DTOs from /api/v1/graph/snapshot, plus the
+ * STELLIUM graph frame: the canvas node and edge shapes, plus the
  * themes, draw styles and formations ported from the Lunarbit canvas.
  * ------------------------------------------------------------------ */
 
@@ -36,19 +36,19 @@ export interface Snapshot {
 }
 
 export const LAYER_NAMES: Record<LayerId, string> = {
-  evidence: "Cited event",
-  games: "Games",
+  evidence: "Cited evidence",
+  games: "Games or office term",
   event: "Event",
   sport: "Sport",
   venue: "Venue",
-  answer: "Answer",
+  answer: "Person or source",
 };
 
 /* ------------------------------------------------------------------ *
  * Views: which projection of the graph is drawn
  * ------------------------------------------------------------------ */
 
-export type ViewId = "constellation" | "venues" | "lineage" | "investigation";
+export type ViewId = "constellation" | "venues" | "lineage" | "sources" | "investigation";
 
 export interface ViewProfile {
   id: ViewId;
@@ -57,7 +57,8 @@ export interface ViewProfile {
 }
 
 export const VIEWS: ViewProfile[] = [
-  { id: "investigation", name: "Investigation", hint: "The events a question touched · editions · rivals" },
+  { id: "investigation", name: "Investigation", hint: "What an answer cited · editions · rivals · people · sources" },
+  { id: "sources", name: "Sources", hint: "LA 2028 records, their publishers and the events they disagree on" },
   { id: "constellation", name: "Constellation", hint: "Every Games joined to the sports it held" },
   { id: "venues", name: "Venues", hint: "Venues linked to the Games they hosted" },
   { id: "lineage", name: "Lineage", hint: "One sport, each event chained to its previous edition" },
