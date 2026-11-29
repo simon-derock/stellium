@@ -462,6 +462,33 @@ main[data-scheme="dark"] { color-scheme: dark; }
     }
   }
   .ledger-wrap::-webkit-scrollbar { display: none; }
+  .r2-callout { margin: 22px 0 0; padding: 12px 16px; border-radius: 14px; border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent); font-size: 14px; color: var(--soft); max-width: 44rem; }
+  .r2-callout a { color: var(--accent); }
+  /* Round 2 page: section links, answer filters and one collapsible row per answer. */
+  .r2-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 28px 0 8px; }
+  .r2-toc a, .r2-filters button { font-size: 12.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--hair); color: var(--soft); text-decoration: none; background: transparent; cursor: pointer; }
+  .r2-toc a:hover, .r2-filters button:hover { color: var(--foreground); background: var(--raise); }
+  .r2-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .r2-filters button[aria-pressed="true"] { color: var(--foreground); border-color: color-mix(in oklab, var(--accent) 70%, transparent); }
+  .r2-answer { border-bottom: 1px solid var(--hair); }
+  .r2-answer summary { display: flex; gap: 12px; align-items: baseline; padding: 11px 0; cursor: pointer; list-style: none; }
+  .r2-answer summary::-webkit-details-marker { display: none; }
+  .r2-qid { flex: none; width: 5.6rem; font-family: var(--font-mono); font-size: 12px; color: var(--faint); }
+  .r2-question { flex: 1; min-width: 0; font-size: 14px; color: var(--soft); }
+  .r2-answer[open] .r2-question { color: var(--foreground); }
+  .r2-score { flex: none; font-family: var(--font-mono); font-size: 12.5px; color: var(--accent); }
+  .r2-score[data-good="no"] { color: var(--foreground); text-decoration: underline dotted; }
+  .r2-facts { display: grid; grid-template-columns: 6.5rem 1fr; gap: 6px 14px; margin: 2px 0 14px; font-size: 13.5px; }
+  .r2-facts dt { color: var(--faint); }
+  .r2-facts dd { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
+  .r2-facts dd.mono, .r2-params { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+  .r2-params { min-width: 14rem; max-width: 26rem; white-space: normal; }
+  @media (max-width: 639px) {
+    .r2-qid { width: 4.6rem; }
+    .r2-facts { grid-template-columns: 1fr; gap: 2px; }
+    .r2-facts dd { margin-bottom: 8px; }
+  }
+
   .ledger-wrap > .ledger { margin-bottom: 0; }
   @media (max-width: 639px) {
     .prose { font-size: 14.5px; }

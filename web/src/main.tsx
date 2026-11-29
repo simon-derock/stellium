@@ -7,6 +7,7 @@ import "./styles.css";
 const PAGES: Record<string, ComponentType> = {
   "/ops": lazy(() => import("./components/OpsPage").then((m) => ({ default: m.OpsPage }))),
   "/blog": lazy(() => import("./components/BlogPage").then((m) => ({ default: m.BlogPage }))),
+  "/round2": lazy(() => import("./components/Round2Page").then((m) => ({ default: m.Round2Page }))),
 };
 const Page = PAGES[window.location.pathname.replace(/\/$/, "")];
 
