@@ -13,6 +13,7 @@ from src.round2.textual import (
     ground,
     rank,
     search_text,
+    share_budget,
     source_records,
     status_from_slots,
     within_budget,
@@ -300,6 +301,7 @@ def test_search_text_fuses_literal_hits_with_nearest_sections() -> None:
     queries = {
         "passages": lambda params: [{"matches": 1}, {"passages": literal}],
         "similar_sections": lambda params: [{"passages": nearest}],
+        "film_detail": lambda params: [{"films": []}, {"directed": []}],
     }
     chat = FakeChat(_reply("Cameron Crowe", ["D1"], True))
     tracer = _tracer(chat, queries)
@@ -311,7 +313,14 @@ def test_search_text_fuses_literal_hits_with_nearest_sections() -> None:
     assert "[D1]" in sent and "[D9]" in sent and "[D7]" not in sent
     assert chat.embedded == ["Who wrote for a rock magazine?"]
     tools = [step.tool for step in tracer.steps]
-    assert tools == ["passages", "embed_query", "similar_sections", "llm_answer", "validate"]
+    assert tools == [
+        "passages",
+        "embed_query",
+        "similar_sections",
+        "film_detail",
+        "llm_answer",
+        "validate",
+    ]
     embed = next(step for step in tracer.steps if step.tool == "embed_query")
     assert embed.input_tokens == 10 and embed.output_tokens == 0
 
@@ -324,3 +333,31 @@ def test_search_text_with_nothing_near_says_so_without_composing() -> None:
     chat = FakeChat()
     outcome = search_text(_tracer(chat, queries), Args(mention="Mars chef"), "Robot chef?", "m")
     assert outcome.status == "not_in_corpus" and chat.sent == []
+
+
+def test_one_long_passage_cannot_push_the_others_out() -> None:
+    long = Evidence("D1", "Jurassic Park – Plot", "An employee " + "x " * 5000, "film")
+    short = [Evidence(f"D{i}", f"Film {i}", f"Short passage {i}.", "film") for i in range(2, 6)]
+    kept = share_budget([long, *short], ["employee"], 2_000)
+    assert [item.doc_id for item in kept] == ["D1", "D2", "D3", "D4", "D5"]
+    assert sum(len(item.render()) for item in kept) <= 2_100
+    assert "employee" in kept[0].text and kept[1].text == "Short passage 2."
+
+
+def test_search_text_reads_credits_of_films_it_lands_on() -> None:
+    nearest = [_passage("F1", "A weatherman relives one day in Punxsutawney.", 0.5)]
+    nearest[0]["kind"] = "film"
+    film = {"v_id": "F1", "attributes": {"title": "Groundhog Day", "credits": "Music by: Fenton."}}
+    queries = {
+        "passages": lambda params: [{"matches": 0}, {"passages": []}],
+        "similar_sections": lambda params: [{"passages": nearest}],
+        "film_detail": lambda params: [{"films": [film]}, {"directed": []}],
+    }
+    chat = FakeChat(_reply("George Fenton", ["F1"], True))
+    tracer = _tracer(chat, queries)
+    outcome = search_text(
+        tracer, Args(mention="weatherman"), "Who scored the weatherman film?", "m"
+    )
+    assert outcome.answer == "George Fenton"
+    assert "Groundhog Day – Infobox credits\nMusic by: Fenton." in chat.sent[0][-1]["content"]
+    assert "film_detail" in [step.tool for step in tracer.steps]

@@ -39,6 +39,8 @@ _SEMANTIC_K = 8
 # alike, so this only drops clear misses; whether the evidence answers is the composer's call.
 _MAX_SEMANTIC_DISTANCE = 0.7
 _MAX_PASSAGES = 8
+_MAX_CREDITS = 4
+_MIN_EXCERPT = 300
 _WORD = re.compile(r"[a-z0-9]+")
 # Every LA 2028 article opens with the same synthetic-document notice; it carries no facts.
 _NOTICE = re.compile(r"\[Synthetic document:[^\]]*\]\s*")
@@ -455,22 +457,68 @@ def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcom
         )
     literal = rank(found, terms_of(args.focus, mention), _MAX_PASSAGES)
     similar = [item for item in _similar(tracer, question) if item.kind != "record"]
-    fused = fuse(literal, similar)
+    fused = fuse(literal, similar)[:_MAX_PASSAGES]
     if not fused:
         return nothing(f"No passage in the corpus mentions {mention} or is close to the question.")
+    credits = _film_credits(tracer, fused)
     summary = (
         f"Graph search: {len(found)} passages mention {mention}; {len(similar)} sections are "
-        "nearest the question by embedding (TigerGraph HNSW); fused by reciprocal rank."
+        "nearest the question by embedding (TigerGraph HNSW); fused by reciprocal rank"
+        + (f"; credits of {len(credits)} films read from their Film vertices." if credits else ".")
     )
+    terms = terms_of(args.focus, mention)
     return compose(
         tracer,
         question,
-        within_budget(fused[:_MAX_PASSAGES]),
+        credits
+        + share_budget(fused, terms, _EVIDENCE_CHARS - sum(len(c.render()) for c in credits)),
         model=model,
         sources=False,
         gathered=summary,
         planned=planned_text(args),
     )
+
+
+def _film_credits(tracer: Tracer, evidence: Sequence[Evidence]) -> list[Evidence]:
+    # Section text has no infobox, so who directed, wrote, scored or starred in a film is read
+    # from its Film vertex: one hop from the sections found to the films they belong to.
+    film_ids = list(dict.fromkeys(item.doc_id for item in evidence if item.kind == "film"))
+    if not film_ids:
+        return []
+    detail = tracer.graph("film_detail", "film_detail", {"film_ids": film_ids[:_MAX_CREDITS]})
+    found = {str(row["v_id"]): row["attributes"] for row in detail[0]["films"]}
+    return [
+        Evidence(film_id, f"{found[film_id]['title']} – Infobox credits", found[film_id]["credits"])
+        for film_id in film_ids
+        if film_id in found and found[film_id].get("credits")
+    ]
+
+
+def excerpt(text: str, terms: Sequence[str], limit: int) -> str:
+    # The part of a long passage around the first question term it contains, else its start.
+    if len(text) <= limit:
+        return text
+    lowered = text.casefold()
+    hits = [lowered.find(term) for term in terms if len(term) > 3]
+    first = min((hit for hit in hits if hit >= 0), default=0)
+    start = max(0, min(first - limit // 4, len(text) - limit))
+    return ("…" if start else "") + text[start : start + limit].strip() + "…"
+
+
+def share_budget(evidence: Sequence[Evidence], terms: Sequence[str], limit: int) -> list[Evidence]:
+    # Every passage gets an equal share of the budget, so one long passage cannot push the
+    # others out; short passages hand their unused share to the rest.
+    kept = list(evidence)
+    remaining = max(limit, 0)
+    shared: list[Evidence] = []
+    for index, item in enumerate(sorted(kept, key=lambda e: len(e.text))):
+        share = remaining // (len(kept) - index)
+        overhead = len(item.render()) - len(item.text)
+        text = excerpt(item.text, terms, max(share - overhead, _MIN_EXCERPT))
+        shared.append(Evidence(item.doc_id, item.label, text, item.kind))
+        remaining -= len(text) + overhead
+    order = {(item.doc_id, item.label): index for index, item in enumerate(kept)}
+    return sorted(shared, key=lambda item: order[(item.doc_id, item.label)])
 
 
 def fuse(*rankings: Sequence[Evidence], k: int = 60) -> list[Evidence]:
