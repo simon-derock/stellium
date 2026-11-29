@@ -375,7 +375,12 @@ export async function drawable(citations: string[]): Promise<string[]> {
 const LIVE_URL = "/api/r2/ask";
 const fold = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+// Only a console served from this machine (./serve.sh or npm run dev) can have a live agent; the
+// hosted site never probes, so it never wakes another backend.
+const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+
 export const liveAvailable = once(async () => {
+  if (!LOCAL) return false;
   try {
     const response = await fetch("/api/r2/health", { signal: AbortSignal.timeout(2500) });
     return response.ok && (response.headers.get("content-type") ?? "").includes("json");
