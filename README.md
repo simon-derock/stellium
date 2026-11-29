@@ -12,7 +12,7 @@
 
 TigerGraph Agentic GraphRAG Hackathon 2026, Round 2 · Built by Philip Simon Derock
 
-**[stellium.philipsimonderock.com](https://stellium.philipsimonderock.com)**: the write-up, the results and every public answer with its full trace
+**[stellium.philipsimonderock.com](https://stellium.philipsimonderock.com)**: the graph console, replaying every recorded answer with its TigerGraph trace · [write-up](https://stellium.philipsimonderock.com/round2)
 
 </div>
 
@@ -183,6 +183,7 @@ cp .env.example .env              # TigerGraph and Cohere keys; local Docker wor
 ./run.sh questions_public.jsonl answers_public.jsonl
 ./run.sh questions_hidden.jsonl answers_hidden.jsonl
 ./ask.sh "Was the LA 2028 men's triathlon final held at the time on the ticket email?"
+./serve.sh                         # the graph console at http://127.0.0.1:8710, answering live
 uv run python -m src.round2.evaluate --public answers_public.jsonl \
     --gold questions_public.jsonl --hidden answers_hidden.jsonl --judge \
     --metrics submission/round2/metrics.json
@@ -240,14 +241,14 @@ judge against the published answer; a `not_in_corpus` reply to an answerable que
 
 | Path | What it is |
 |---|---|
-| `build.sh`, `run.sh`, `ask.sh` | build the graph, answer a question file, ask one question with its trace |
+| `build.sh`, `run.sh`, `ask.sh`, `serve.sh` | build the graph, answer a question file, ask one question with its trace, serve the console with the live agent |
 | [`src/round2/`](src/round2/) | the Round 2 system: parsers, schema, loader, installed queries, tools, planner, composer, validator, traces, metrics |
 | [`tests/test_round2/`](tests/test_round2/) | unit and boundary tests with scripted TigerGraph and LLM stubs |
 | [`submission/round2/`](submission/round2/) | the submitted answers, metrics, query logs and graph counts |
 | [`benchmarks/round2/`](benchmarks/round2/) | the dev set and its results, and the public re-run used for repeatability |
 | [`scripts/`](scripts/) | `check_submission.py`, `reproduce.py`, `export_round2_site.py` (and Round 1 tools) |
 | [`data/round2/`](data/round2/) | build caches: source-record extractions and section embeddings, so a rebuild needs no model call |
-| [`web/`](web/) | the site: the Round 2 write-up at `/`, the Round 1 console archived at `/round1` |
+| [`web/`](web/) | the graph console: the canvas is projected in the browser from the graph data `./build.sh` loads; hosted, it replays the recorded runs; beside TigerGraph (`./serve.sh`) it answers live |
 
 Round 1 (submitted 3 October 2026) is archived: its code is under `src/` outside `src/round2/`,
 its write-up is [`docs/round1/README.md`](docs/round1/README.md), and its code is tagged
