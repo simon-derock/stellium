@@ -95,9 +95,15 @@ class EmbedResult:
         return cost_usd(self.model, self.input_tokens, 0)
 
 
+# Gemini service tiers relative to standard; a trace names a non-standard tier as model@tier.
+TIER_PRICE_FACTORS: Mapping[str, float] = {"priority": 1.8, "flex": 0.5}
+
+
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
-    price_in, price_out = PRICES.get(model, PRICES[DEFAULT_MODEL])
-    return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
+    base, _, tier = model.partition("@")
+    price_in, price_out = PRICES.get(base, PRICES[DEFAULT_MODEL])
+    factor = TIER_PRICE_FACTORS.get(tier, 1.0)
+    return factor * (input_tokens * price_in + output_tokens * price_out) / 1_000_000
 
 
 def model_from_env(env: Mapping[str, str], role: str) -> str:

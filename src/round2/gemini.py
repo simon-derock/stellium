@@ -86,6 +86,8 @@ class GeminiChat:
         self._ledger = ledger
         self._cap = float(env.get("GEMINI_SPEND_CAP_USD") or SPEND_CAP_USD)
         self._thinking = env.get("STELLIUM_R2_THINKING") or THINKING
+        # priority answers in seconds even when the service is busy, at 1.8 times the price.
+        self._tier = (env.get("GEMINI_SERVICE_TIER") or "standard").lower()
 
     def close(self) -> None:
         self._http.close()
@@ -121,16 +123,21 @@ class GeminiChat:
         }
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
+        if self._tier != "standard":
+            payload["service_tier"] = self._tier
         started = time.perf_counter()
         body = self._post(f"{API}/{model}:generateContent", payload)
         usage = body.get("usageMetadata") or {}
+        # The tier that actually served the call (priority can fall back to standard).
+        served = str(usage.get("serviceTier") or "standard").lower()
+        label = model if served in ("standard", "unspecified") else f"{model}@{served}"
         input_tokens = int(usage.get("promptTokenCount") or 0) + int(
             usage.get("toolUsePromptTokenCount") or 0
         )
         output_tokens = int(usage.get("candidatesTokenCount") or 0) + int(
             usage.get("thoughtsTokenCount") or 0
         )
-        self._record(model, "chat", input_tokens, output_tokens)
+        self._record(label, "chat", input_tokens, output_tokens)
         candidate = (body.get("candidates") or [{}])[0]
         text = "".join(
             str(part.get("text", ""))
@@ -150,7 +157,7 @@ class GeminiChat:
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             ms=round((time.perf_counter() - started) * 1000),
-            model=model,
+            model=label,
             key_alias="gemini",
         )
 

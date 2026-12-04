@@ -150,3 +150,17 @@ def test_router_sends_gemini_models_to_gemini_without_a_cohere_key(
     gemini = router._gemini
     assert isinstance(gemini, _Fake)
     assert gemini.calls == [("chat", "gemini-4-hydrogen"), ("embed", "gemini-embedding-2")]
+
+
+def test_a_priority_call_is_labelled_with_its_tier_and_priced_higher(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["service_tier"] == "priority"
+        reply = _reply("{}", prompt=1000, answer=100, thoughts=0)
+        body = json.loads(reply.content)
+        body["usageMetadata"]["serviceTier"] = "priority"
+        return httpx.Response(200, json=body)
+
+    chat, _ = _chat(handler, tmp_path / "ledger.jsonl", GEMINI_SERVICE_TIER="priority")
+    result = chat.chat([{"role": "user", "content": "hi"}], model="gemini-3.8-flash", schema={})
+    assert result.model == "gemini-3.8-flash@priority"
+    assert result.cost_usd == pytest.approx(1.8 * (1000 * 0.75 + 100 * 3.75) / 1e6)
