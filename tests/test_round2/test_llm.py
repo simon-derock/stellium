@@ -109,4 +109,7 @@ def test_prices_and_model_overrides() -> None:
     env = {"STELLIUM_R2_MODEL": "command-r-08-2024", "STELLIUM_R2_MODEL_PLANNER": "x"}
     assert model_from_env(env, "planner") == "x"
     assert model_from_env(env, "composer") == "command-r-08-2024"
-    assert model_from_env({}, "planner") == "command-a-03-2025"
+    assert model_from_env({}, "planner") == "gemini-3.8-flash"
+    assert model_from_env({}, "judge") == "gemini-4-neon"
+    # Cached record readings were made by command-a; a build keeps using them.
+    assert model_from_env({}, "extract") == "command-a-03-2025"

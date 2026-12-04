@@ -31,6 +31,18 @@ DEFAULT_MODEL = "command-a-03-2025"
 EMBED_MODEL = "embed-v4.0"
 EMBED_DIMENSION = 512
 SEED = 2028
+# Gemini answers since 4 December 2026: the Cohere trial keys reached their monthly cap, and the
+# organisers gave every team a Gemini key. gemini-3.8-flash tied the best accuracy of the Gemini
+# models tried on the public questions at a third of command-a's cost, and gemini-4-neon judges
+# accuracy so the answering model never grades itself. Record readings at build time stay with
+# command-a: they are cached in data/round2/record_extractions.json, so a build calls no model.
+ROLE_MODELS: Mapping[str, str] = {
+    "planner": "gemini-3.8-flash",
+    "composer": "gemini-3.8-flash",
+    "judge": "gemini-4-neon",
+    "extract": DEFAULT_MODEL,
+}
+DEFAULT_EMBED_MODEL = "gemini-embedding-2"
 # USD per million tokens (input, output), from Cohere's published price list.
 PRICES: Mapping[str, tuple[float, float]] = {
     "command-a-03-2025": (2.50, 10.00),
@@ -93,13 +105,13 @@ def model_from_env(env: Mapping[str, str], role: str) -> str:
     return (
         env.get(f"STELLIUM_R2_MODEL_{role.upper()}")
         or env.get("STELLIUM_R2_MODEL")
-        or DEFAULT_MODEL
+        or ROLE_MODELS.get(role, DEFAULT_MODEL)
     )
 
 
 def embed_model_from_env(env: Mapping[str, str]) -> str:
     # Queries must be embedded by the model that embedded the sections in the graph.
-    return env.get("STELLIUM_R2_EMBED_MODEL") or EMBED_MODEL
+    return env.get("STELLIUM_R2_EMBED_MODEL") or DEFAULT_EMBED_MODEL
 
 
 def is_gemini(model: str) -> bool:
