@@ -250,8 +250,9 @@ export function Repeat({ data }: { data: R2Data }) {
         </table>
       </div>
       <p>
-        The answers that differ are prose, reworded with the same facts. The model runs at temperature 0 with a fixed seed,
-        but its wording is not byte-identical between calls.
+        The model runs at temperature 0 with a fixed seed, but its calls are not byte-identical: an answer can come back
+        reworded, and once in this re-run the planner picked another tool for a "why" question, found no stated reason
+        there and replied not_in_corpus.
       </p>
     </Section>
   );
