@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import random
@@ -17,9 +16,8 @@ from pathlib import Path
 from statistics import NormalDist, mean, pstdev
 from typing import Any
 
-from src.round2.score import Judge, score_run
+from src.round2.score import Judge, cache_path_for, cached_judge, score_run
 
-CACHE = Path("scratch/judge_cache.json")  # grades by command-a-03-2025
 _Z = NormalDist()
 
 
@@ -133,31 +131,13 @@ class Run:
     recall: dict[str, float]
 
 
-def _key(*parts: str) -> str:
-    return hashlib.sha1("\x1f".join(parts).encode()).hexdigest()
-
-
 def judge_cache_path(env: Mapping[str, str] | None = None) -> Path:
-    # Grades are kept per judge model, so no run is ever scored with another judge's grades.
+    # The cache of the judge model this environment names (see src/round2/score.py).
     import os
 
-    from src.round2.llm import DEFAULT_MODEL, model_from_env
+    from src.round2.llm import model_from_env
 
-    model = model_from_env(os.environ if env is None else env, "judge")
-    return CACHE if model == DEFAULT_MODEL else CACHE.with_name(f"judge_cache.{model}.json")
-
-
-def cached_judge(judge: Judge | None, cache: dict[str, float]) -> Judge | None:
-    if judge is None:
-        return None
-
-    def grade(question: str, reference: str, candidate: str) -> float:
-        key = _key(question, reference, candidate)
-        if key not in cache:
-            cache[key] = judge(question, reference, candidate)
-        return cache[key]
-
-    return grade
+    return cache_path_for(model_from_env(os.environ if env is None else env, "judge"))
 
 
 def load_run(spec: str, gold: Sequence[Mapping[str, Any]], judge: Judge | None) -> Run:

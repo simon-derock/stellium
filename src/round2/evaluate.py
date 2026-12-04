@@ -12,7 +12,14 @@ from pathlib import Path
 from src.round2.clients import open_chat
 from src.round2.llm import model_from_env
 from src.round2.metrics import check_line, read_answers, summarise
-from src.round2.score import Judge, accuracy_method, llm_judge, score_run
+from src.round2.score import (
+    Judge,
+    accuracy_method,
+    cache_path_for,
+    cached_judge,
+    llm_judge,
+    score_run,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -37,9 +44,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     judge: Judge | None = None
     judge_model = model_from_env(os.environ, "judge") if args.judge else None
     chat = open_chat(os.environ) if judge_model else None
+    cache_path = cache_path_for(judge_model) if judge_model else None
+    cache = json.loads(cache_path.read_text()) if cache_path and cache_path.exists() else {}
     if chat is not None and judge_model:
-        judge = llm_judge(chat, judge_model)
+        judge = cached_judge(llm_judge(chat, judge_model), cache)
     scores = score_run(gold, public, judge)
+    if cache_path is not None:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache))
     accuracy = round(100 * sum(score.score for score in scores) / len(scores), 1)
     by_qid = {line["qid"]: line for line in public}
     problems = 0

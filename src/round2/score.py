@@ -5,10 +5,12 @@
 # Free-text answers go to an LLM judge when one is given, otherwise to key-term recall.
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from src.round2.text import fold
@@ -199,6 +201,30 @@ Split the reference into its separate facts (names, numbers, dates, yes/no verdi
 Count how many of those facts the candidate states correctly (same meaning; wording may differ),
 and how many facts the candidate states that contradict the reference. Extra correct detail is
 not wrong. Return JSON counts only."""
+
+
+# Judge grades, cached by question, reference and answer text, so every report grades the same
+# answer the same way (a judge call can vary between calls). One file per judge model.
+JUDGE_CACHE = Path("scratch/judge_cache.json")  # grades by command-a-03-2025, the first judge
+
+
+def cache_path_for(judge_model: str) -> Path:
+    if judge_model == "command-a-03-2025":
+        return JUDGE_CACHE
+    return JUDGE_CACHE.with_name(f"judge_cache.{judge_model}.json")
+
+
+def cached_judge(judge: Judge | None, cache: dict[str, float]) -> Judge | None:
+    if judge is None:
+        return None
+
+    def grade(question: str, reference: str, candidate: str) -> float:
+        key = hashlib.sha1("\x1f".join((question, reference, candidate)).encode()).hexdigest()
+        if key not in cache:
+            cache[key] = judge(question, reference, candidate)
+        return cache[key]
+
+    return grade
 
 
 def llm_judge(chat: Any, model: str) -> Judge:
