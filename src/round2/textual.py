@@ -34,10 +34,12 @@ from src.round2.trace import Tracer
 # About four characters per token; the composer's evidence stays inside this budget.
 _EVIDENCE_CHARS = 7_000
 _SEMANTIC_K = 8
-# Cosine distance (1 - cosine similarity) beyond which a section is not about the question.
-# Query-to-section distances from embed-v4.0 sit near 0.55-0.65 for relevant and unrelated text
-# alike, so this only drops clear misses; whether the evidence answers is the composer's call.
-_MAX_SEMANTIC_DISTANCE = 0.7
+# Cosine distance (1 - cosine similarity) beyond which a section is not about the question, by
+# embedding model. Query-to-section distances from embed-v4.0 sit near 0.55-0.65 for relevant
+# and unrelated text alike, so 0.7 only drops clear misses; whether the evidence answers is the
+# composer's call.
+_MAX_SEMANTIC_DISTANCE = {"embed-v4.0": 0.7}
+_DEFAULT_SEMANTIC_DISTANCE = 0.7
 _MAX_PASSAGES = 8
 _MAX_CREDITS = 4
 _MIN_EXCERPT = 300
@@ -378,6 +380,7 @@ def _similar(tracer: Tracer, text: str) -> list[Evidence]:
     # the question by embedding, from TigerGraph's HNSW index. Far matches are dropped, so an
     # unrelated question still finds nothing.
     vector = tracer.embed("embed_query", text)
+    limit = _MAX_SEMANTIC_DISTANCE.get(tracer.embed_model, _DEFAULT_SEMANTIC_DISTANCE)
     printed = tracer.graph(
         "similar_sections", "similar_sections", {"query_vector": vector, "k": _SEMANTIC_K}
     )
@@ -389,7 +392,7 @@ def _similar(tracer: Tracer, text: str) -> list[Evidence]:
             str(row["kind"]),
         )
         for row in printed[0]["passages"]
-        if float(row["distance"]) <= _MAX_SEMANTIC_DISTANCE and str(row["body"]).strip()
+        if float(row["distance"]) <= limit and str(row["body"]).strip()
     ]
 
 

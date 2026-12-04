@@ -14,18 +14,19 @@ from pathlib import Path
 
 import httpx
 
+from src.round2.clients import open_chat
 from src.round2.corpus import Doc, file_sha256, read_corpus
 from src.round2.events import parse_event
 from src.round2.extract import RecordFacts, extract_records
 from src.round2.graphdata import GraphData, build_graph, check_against_schema
-from src.round2.llm import CohereChat, model_from_env
+from src.round2.llm import ChatClient, embed_model_from_env, model_from_env
 from src.round2.load import recreate_schema, upload, wait_for_counts
 from src.round2.queries import install_queries
 from src.round2.querylog import QueryLog, utc_stamp
 from src.round2.records import parse_record
 from src.round2.schema import EDGES, VERTICES
 from src.round2.tigergraph import TgSettings, TigerGraph
-from src.round2.vectors import CACHE_PATH, embed_sections, section_texts, vector_payloads
+from src.round2.vectors import embed_sections, section_texts, vector_payloads
 
 DEFAULT_OUT = Path("submission/round2")
 
@@ -50,7 +51,7 @@ def _say(message: str) -> None:
 
 
 def read_records(
-    docs: Sequence[Doc], env: Mapping[str, str], *, chat: CohereChat | None = None
+    docs: Sequence[Doc], env: Mapping[str, str], *, chat: ChatClient | None = None
 ) -> dict[str, RecordFacts]:
     # Cached readings are used as they are; the model is only called for a record whose text,
     # prompt or model changed since the cache was written.
@@ -65,7 +66,7 @@ def read_records(
         if chat is not None:
             raise
         _say("reading source records with the model (first build or changed records)")
-        client = CohereChat()
+        client = open_chat(env)
         try:
             return extract_records(records, events, chat=client, model=model)
         finally:
@@ -73,18 +74,24 @@ def read_records(
 
 
 def read_vectors(
-    graph: GraphData, *, chat: CohereChat | None = None, cache_path: Path = CACHE_PATH
+    graph: GraphData,
+    env: Mapping[str, str],
+    *,
+    chat: ChatClient | None = None,
+    cache_path: Path | None = None,
 ) -> dict[str, list[float]]:
-    # Like read_records: the cache answers unchanged sections, the model embeds the rest.
+    # Like read_records: the cache answers unchanged sections, the model embeds the rest. The
+    # embedding model is STELLIUM_R2_EMBED_MODEL, and each model has its own cache file.
     texts = section_texts(graph)
+    model = embed_model_from_env(env)
     try:
-        return embed_sections(texts, chat, cache_path=cache_path, progress=_say)
+        return embed_sections(texts, chat, model=model, cache_path=cache_path, progress=_say)
     except RuntimeError:
         if chat is not None:
             raise
-        client = CohereChat()
+        client = open_chat(env)
         try:
-            return embed_sections(texts, client, cache_path=cache_path, progress=_say)
+            return embed_sections(texts, client, model=model, cache_path=cache_path, progress=_say)
         finally:
             client.close()
 
@@ -95,8 +102,8 @@ def run(
     env: Mapping[str, str],
     *,
     transport: httpx.BaseTransport | None = None,
-    chat: CohereChat | None = None,
-    vector_cache: Path = CACHE_PATH,
+    chat: ChatClient | None = None,
+    vector_cache: Path | None = None,
 ) -> dict[str, object]:
     started = time.perf_counter()
     settings = TgSettings.from_env(env)
@@ -107,8 +114,8 @@ def run(
     check_against_schema(graph)
     expected = graph.counts()
     _say(f"{len(docs)} documents -> {sum(expected.values())} vertices and edges")
-    vectors = read_vectors(graph, chat=chat, cache_path=vector_cache)
-    _say(f"{len(vectors)} section embeddings ready")
+    vectors = read_vectors(graph, env, chat=chat, cache_path=vector_cache)
+    _say(f"{len(vectors)} {embed_model_from_env(env)} section embeddings ready")
 
     # Each build starts its own log, so the file holds exactly the build that wrote the counts.
     log_path = out / "logs" / "build_query_log.jsonl"

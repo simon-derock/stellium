@@ -13,10 +13,10 @@ from typing import Any
 import numpy as np
 
 from src.round2.graphdata import GraphData
-from src.round2.llm import EMBED_DIMENSION, EMBED_MODEL, CohereChat
+from src.round2.llm import EMBED_DIMENSION, EMBED_MODEL, ChatClient
 from src.round2.schema import VECTORS
 
-CACHE_PATH = Path("data/round2/section_vectors.npz")
+CACHE_PATH = Path("data/round2/section_vectors.npz")  # embed-v4.0; other models name theirs
 MAX_CHARS = 2_000
 BATCH = 96
 _WORKERS = 2
@@ -43,6 +43,12 @@ def text_key(text: str, model: str = EMBED_MODEL, dimension: int = EMBED_DIMENSI
     return hashlib.sha256(f"{model}|{dimension}|{text}".encode()).hexdigest()[:24]
 
 
+def cache_path_for(model: str) -> Path:
+    return (
+        CACHE_PATH if model == EMBED_MODEL else CACHE_PATH.with_name(f"section_vectors.{model}.npz")
+    )
+
+
 def load_cache(path: Path) -> dict[str, np.ndarray]:
     if not path.exists():
         return {}
@@ -63,13 +69,15 @@ def save_cache(path: Path, cache: Mapping[str, np.ndarray]) -> None:
 
 def embed_sections(
     texts: Mapping[str, str],
-    chat: CohereChat | None,
+    chat: ChatClient | None,
     *,
-    cache_path: Path = CACHE_PATH,
+    model: str = EMBED_MODEL,
+    cache_path: Path | None = None,
     progress: Callable[[str], None] | None = None,
 ) -> dict[str, list[float]]:
+    cache_path = cache_path or cache_path_for(model)
     cache = load_cache(cache_path)
-    keys = {section_id: text_key(text) for section_id, text in texts.items()}
+    keys = {section_id: text_key(text, model) for section_id, text in texts.items()}
     todo = sorted(
         {keys[sid]: text for sid, text in texts.items() if keys[sid] not in cache}.items()
     )
@@ -82,7 +90,7 @@ def embed_sections(
 
         def one(batch: list[tuple[str, str]]) -> list[tuple[str, np.ndarray]]:
             result = chat.embed(
-                [text for _, text in batch], input_type="search_document", patient=True
+                [text for _, text in batch], input_type="search_document", model=model, patient=True
             )
             return [
                 (key, np.asarray(vector, dtype=np.float16))
