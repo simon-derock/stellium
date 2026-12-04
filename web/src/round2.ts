@@ -51,7 +51,51 @@ export interface R2Metrics {
   cost_usd_total: number;
 }
 
+export interface R2Pipeline {
+  pipeline: string;
+  accuracy_pct: number;
+  accuracy_ci95: [number, number];
+  full_credit: number;
+  status_correct: number;
+  invented_answers: number;
+  citation_precision: number;
+  citation_recall: number;
+  tokens_per_question_avg: number;
+  latency_ms_avg: number;
+  latency_ms_p50: number;
+  latency_ms_p95: number;
+  llm_calls_per_question_avg: number;
+  tigergraph_queries_per_question_avg: number;
+  cost_usd_total: number;
+}
+
+// The three-pipeline comparison (benchmarks/round2/pipelines/summary.json).
+export interface R2Pipelines {
+  questions: number;
+  llm: string;
+  vector_db: string;
+  pipelines: R2Pipeline[];
+  paired_comparisons: {
+    comparison: string;
+    accuracy_gain_pts: number;
+    ci95: [number, number];
+    p_bootstrap: number;
+    mcnemar_p: number;
+  }[];
+}
+
+// Fresh questions with gold computed from the corpus, answered by the submitted code.
+export interface R2Fresh {
+  questions: number;
+  accuracy_pct: number;
+  full_credit: number;
+  status_ok: number;
+  styles: Record<string, number>;
+}
+
 export interface R2Data {
+  pipelines?: R2Pipelines;
+  fresh?: R2Fresh;
   metrics: { public: R2Metrics; hidden: R2Metrics };
   graded_accuracy_pct: number;
   dev: R2Metrics;

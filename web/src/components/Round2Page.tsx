@@ -1,12 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { loadData, type R2Data } from "../round2";
 import { Wordmark } from "./Wordmark";
-import { Answers, Changed, Dev, Graph, How, Repeat, Results, Run, Sources, Tools, TREE } from "./R2Content";
+import {
+  Answers,
+  Changed,
+  Dev,
+  Fresh,
+  Graph,
+  How,
+  Pipelines,
+  Repeat,
+  Results,
+  Run,
+  Sources,
+  Tools,
+  TREE,
+} from "./R2Content";
 
 // The Round 2 write-up as one long page at /round2, for reading and sharing; the console's
 // Results and Docs tabs show the same sections over the graph.
 const SECTIONS = [
   ["results", "Results"],
+  ["pipelines", "Three pipelines"],
   ["changed", "What Round 2 asks"],
   ["how", "How it answers"],
   ["tools", "Tools"],
@@ -14,6 +29,7 @@ const SECTIONS = [
   ["sources", "Sources that disagree"],
   ["repeat", "Repeatability"],
   ["dev", "New questions"],
+  ["fresh", "180 fresh questions"],
   ["answers", "Every public answer"],
   ["run", "Run it yourself"],
 ] as const;
@@ -75,7 +91,7 @@ export function Round2Page() {
         <p className="mt-5 text-[13.5px] text-[color:var(--faint)]">Philip Simon Derock · 29 November 2026</p>
 
         <nav className="r2-toc" aria-label="Sections">
-          {SECTIONS.map(([id, title]) => (
+          {SECTIONS.filter(([id]) => (id !== "pipelines" || data?.pipelines) && (id !== "fresh" || data?.fresh)).map(([id, title]) => (
             <a key={id} href={`#${id}`}>
               {title}
             </a>
@@ -86,6 +102,7 @@ export function Round2Page() {
         {data && (
           <>
             <Results data={data} />
+            <Pipelines data={data} />
             <Changed />
             <How data={data} />
             <Tools />
@@ -93,6 +110,7 @@ export function Round2Page() {
             <Sources data={data} />
             <Repeat data={data} />
             <Dev data={data} />
+            <Fresh data={data} />
             <Answers data={data} />
             <Run />
           </>

@@ -6,11 +6,13 @@ import {
   Changed,
   Dev,
   DOCS_SECTIONS,
+  Fresh,
   Graph,
   How,
+  Pipelines,
   Repeat,
   Results,
-  RESULTS_SECTIONS,
+  resultsSections,
   Run,
   Sources,
   Tools,
@@ -19,7 +21,7 @@ import {
 
 export function ResultsTab({ data, onShow }: { data: R2Data | null; onShow: (row: R2Answer) => void }) {
   return (
-    <LongPage sections={RESULTS_SECTIONS}>
+    <LongPage sections={resultsSections(data)}>
       <h1>Results</h1>
       <p className="lede">
         STELLIUM's submitted Round 2 runs, how well they reproduce, how it does on questions it has never seen, and every
@@ -28,8 +30,10 @@ export function ResultsTab({ data, onShow }: { data: R2Data | null; onShow: (row
       {data ? (
         <>
           <Results data={data} />
+          <Pipelines data={data} />
           <Repeat data={data} />
           <Dev data={data} />
+          <Fresh data={data} />
           <Answers data={data} onShow={onShow} />
         </>
       ) : (

@@ -1,7 +1,7 @@
 // The Round 2 write-up in sections, shared by the console's Results and Docs tabs and the long
 // /round2 page. Every number is read from /round2/data.json (scripts/export_round2_site.py).
 import { useMemo, useState } from "react";
-import type { R2Answer, R2Data } from "../round2";
+import type { R2Answer, R2Data, R2Pipeline } from "../round2";
 import { VIEWS } from "../graph/graph";
 import { Section } from "./LongPage";
 
@@ -19,10 +19,126 @@ function show(value: unknown): string {
 
 export const RESULTS_SECTIONS = [
   { id: "results", title: "Results" },
+  { id: "pipelines", title: "Three pipelines" },
   { id: "repeat", title: "Repeatability" },
   { id: "dev", title: "New questions" },
+  { id: "fresh", title: "180 fresh questions" },
   { id: "answers", title: "Every public answer" },
 ];
+
+// A section is listed only when its data exists, so no link points at a missing section.
+export function resultsSections(data: R2Data | null) {
+  return RESULTS_SECTIONS.filter(
+    (section) => (section.id !== "pipelines" || data?.pipelines) && (section.id !== "fresh" || data?.fresh),
+  );
+}
+
+const STYLE_NAMES: Record<string, string> = {
+  winner: "Who won an event",
+  leader: "Nation with the most golds",
+  distinct: "Distinct gold-winning nations",
+  extreme: "Event with the most or fewest nations",
+  competitors: "Number of competitors",
+  missing: "Edition not in the corpus (not_in_corpus)",
+};
+
+const PIPELINE_ROWS: [string, (r: R2Pipeline, questions: number) => string][] = [
+  ["Accuracy", (r) => `${r.accuracy_pct}%`],
+  ["95% interval", (r) => `${r.accuracy_ci95[0]}–${r.accuracy_ci95[1]}%`],
+  ["Status right", (r, q) => `${r.status_correct} / ${q}`],
+  ["Invented answers", (r) => String(r.invented_answers)],
+  ["Citation precision / recall", (r) => `${r.citation_precision.toFixed(2)} / ${r.citation_recall.toFixed(2)}`],
+  ["Tokens per question", (r) => n(Math.round(r.tokens_per_question_avg))],
+  ["Latency, average", (r) => s(r.latency_ms_avg)],
+  ["Latency p50 / p95", (r) => `${s(r.latency_ms_p50)} / ${s(r.latency_ms_p95)}`],
+  ["LLM calls per question", (r) => r.llm_calls_per_question_avg.toFixed(2)],
+  ["TigerGraph queries per question", (r) => r.tigergraph_queries_per_question_avg.toFixed(2)],
+  ["Cost for the set", (r) => `$${r.cost_usd_total.toFixed(2)}`],
+];
+
+export function Pipelines({ data }: { data: R2Data }) {
+  const p = data.pipelines;
+  if (!p) return null;
+  const gains = p.paired_comparisons
+    .map((c) => `${c.comparison}: ${c.accuracy_gain_pts > 0 ? "+" : ""}${c.accuracy_gain_pts} points (95% interval ${c.ci95[0]} to ${c.ci95[1]})`)
+    .join("; ");
+  return (
+    <Section id="pipelines" title="Three pipelines">
+      <p>
+        The same {p.questions} public questions through three pipelines with one model ({p.llm}) and the same answer
+        prompt and checks, so only how evidence is gathered differs. <b>RAG</b> embeds the question and reads the nearest
+        sections from TigerGraph&apos;s vector index. <b>GraphRAG</b> starts from the same sections and always expands them
+        one hop in the graph: event facts and medals, linked source records, film credits, office handovers. The{" "}
+        <b>agent</b> plans one tool per question and lets code count and compare.
+      </p>
+      <div className="ledger-wrap">
+        <table className="ledger">
+          <thead>
+            <tr>
+              <th />
+              {p.pipelines.map((r) => (
+                <th key={r.pipeline} className="num">
+                  {r.pipeline}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {PIPELINE_ROWS.map(([label, value]) => (
+              <tr key={label}>
+                <td>{label}</td>
+                {p.pipelines.map((r) => (
+                  <td key={r.pipeline} className="num">
+                    {label === "Accuracy" ? <b>{value(r, p.questions)}</b> : value(r, p.questions)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        {gains}. Paired bootstrap over the same questions; every number is in <code>benchmarks/round2/pipelines/</code>.
+      </p>
+    </Section>
+  );
+}
+
+export function Fresh({ data }: { data: R2Data }) {
+  const f = data.fresh;
+  if (!f) return null;
+  return (
+    <Section id="fresh" title="180 fresh questions">
+      <p>
+        The public questions were used while building, so they cannot show how STELLIUM does on questions nobody tuned it
+        for. These {f.questions} ask the published styles about events no public or dev question touches, with every gold
+        answer computed in code from the corpus. The submitted code scored <b>{f.accuracy_pct}%</b>, with {f.full_credit}{" "}
+        full-credit answers and {f.status_ok} statuses right.
+      </p>
+      <div className="ledger-wrap">
+        <table className="ledger">
+          <thead>
+            <tr>
+              <th>Question style</th>
+              <th className="num">Accuracy</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(f.styles).map(([style, accuracy]) => (
+              <tr key={style}>
+                <td>{STYLE_NAMES[style] ?? style}</td>
+                <td className="num">{accuracy}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Questions, answers, traces and the TigerGraph query log are in <code>benchmarks/round2/fresh/</code>.
+      </p>
+    </Section>
+  );
+}
 
 export const DOCS_SECTIONS = [
   { id: "changed", title: "What Round 2 asks" },
