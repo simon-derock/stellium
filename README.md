@@ -40,17 +40,66 @@ trust and as of when. STELLIUM treats every question as a set of facts to **prov
 
 | | Public (50) | Hidden (50) | Dev (52, own) |
 |---|---:|---:|---:|
-| Accuracy (fact-level, see method) | **97.1%** | scored by the organisers | **92.8%** |
-| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | | 51 / 52 |
-| Citation precision / recall vs gold documents | 0.97 / 0.95 | | 0.97 / 0.93 |
+| Accuracy (fact-level, see method) | **96.8%** | scored by the organisers | **94.5%** |
+| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | | 52 / 52 |
+| Citation precision / recall vs gold documents | 0.93 / 1.00 | | 0.90 / 0.98 |
 | Answers with a TigerGraph step | 50 / 50 | 50 / 50 | 52 / 52 |
-| LLM calls per question | 1.42 | 1.42 | 1.71 |
-| Tokens per question | 3,790 | 3,711 | 4,066 |
-| Latency p50 / p95 | 3.1 s / 7.2 s | 4.3 s / 9.2 s | 4.9 s / 8.3 s |
-| Cost for the set | $0.56 | $0.55 | $0.63 |
+| LLM calls per question | 1.44 | 1.44 | 1.67 |
+| Tokens per question | 4,000 | 4,012 | 4,243 |
+| Latency p50 / p95 | 3.3 s / 13.4 s | 3.8 s / 12.0 s | 6.1 s / 11.0 s |
+| Cost for the set | $0.19 | $0.19 | $0.21 |
 
-Public and hidden are the submitted runs ([`metrics.json`](submission/round2/metrics.json)), one
-after the other with the tagged code.
+Public and hidden are the runs in [`submission/round2/`](submission/round2/)
+([`metrics.json`](submission/round2/metrics.json)), one after the other with the tagged code:
+`gemini-3.8-flash` plans and composes, `gemini-embedding-2` embeds, and `gemini-4-neon` grades
+public accuracy.
+
+**Model.** Since 4 December the agent plans and composes with Google's `gemini-3.8-flash`
+(temperature 0, seed 2028, thinking level low) and embeds with `gemini-embedding-2`, on the
+Gemini key the organisers gave every team. The first submission ran on Cohere
+`command-a-03-2025`, whose trial keys then reached their monthly call limit, so that system could
+no longer answer live. With the same code, three Gemini models answered the 50 public questions,
+and one judge (`gemini-4-neon`) graded all four runs:
+
+| Planner and composer | Accuracy | 95% interval | Full credit | Status | Tokens / q | Cost / 50 q |
+|---|---:|---:|---:|---:|---:|---:|
+| `command-a-03-2025` (first submission) | 95.0% | 89.8–98.7 | 44 | 49 / 50 | 3,790 | $0.56 |
+| `gemini-3.8-flash` | 97.8% | 93.6–100 | 48 | 49 / 50 | 3,918 | $0.19 |
+| `gemini-4-hydrogen` | 97.3% | 92.7–100 | 47 | 50 / 50 | 6,558 | $0.70 |
+| `gemini-4-neon` | 97.6% | 93.2–100 | 48 | 50 / 50 | 6,649 | $1.46 |
+
+The three Gemini models are within 0.5 points of each other, inside what 50 questions can tell
+apart (3.9 points), so `gemini-3.8-flash` was chosen for tying the best accuracy with the fewest
+tokens and the lowest cost; the Gemini 4 models also count about 75% more input tokens for the
+same prompt. Graded by `command-a-03-2025`, the first submission scored 97.1%: this judge is
+stricter. The comparison runs shared the machine three at a time, so their latencies are left out,
+and they predate the planner fix described under the fresh questions below.
+
+**Three pipelines, one model.** The same questions through plain RAG (the eight sections
+nearest the question by embedding, one answer call), GraphRAG (the same eight seeds plus a fixed
+one-hop expansion in TigerGraph: event facts and medals, LA 2028 source records with their
+authority order, film credits, officeholder handovers) and the agent. All three use
+`gemini-3.8-flash`, the same embeddings, the same answer prompt and the same validator, so only
+how evidence is gathered differs ([`src/round2/baselines.py`](src/round2/baselines.py),
+[`benchmarks/round2/pipelines/`](benchmarks/round2/pipelines/summary.md), one command:
+`./run_pipelines.sh questions_public.jsonl`). The three ran back to back.
+
+| | RAG | GraphRAG | Agentic GraphRAG |
+|---|---:|---:|---:|
+| Accuracy (95% interval) | **50.3%** (37.4–63.4) | **74.4%** (63.8–84.4) | **96.8%** (91.8–100.0) |
+| Full-credit answers | 21 / 50 | 29 / 50 | 47 / 50 |
+| Status right | 27 / 50 | 45 / 50 | 49 / 50 |
+| Invented answers to `not_in_corpus` questions | 0 | 0 | 0 |
+| Citation precision / recall | 0.74 / 0.67 | 0.76 / 0.72 | 0.93 / 1.00 |
+| Tokens per question | 3,094 | 4,388 | 4,000 |
+| Latency avg (p50 / p95) | 4.5 s (3.9 s / 7.8 s) | 5.1 s (4.5 s / 9.5 s) | 5.0 s (3.3 s / 13.4 s) |
+| LLM calls / TigerGraph queries per question | 2.00 / 1.00 | 2.00 / 2.52 | 1.44 / 1.88 |
+| Cost for the 50 | $0.15 | $0.20 | $0.19 |
+
+The graph lifts plain retrieval by +24.1 points (95% interval +14.2 to +34.7), and the agent
+adds +22.4 more over fixed-hop GraphRAG (+12.1 to +33.2); +46.5 points over RAG in all.
+Fixed hops cannot count, compare editions or weigh a provisional source against a later ruling;
+the agent's typed tools do that in GSQL and code.
 
 **Repeatability.** [`scripts/reproduce.py`](scripts/reproduce.py) re-runs submitted questions
 through the same agent and compares each new line with the submitted one; it is the check the
@@ -58,12 +107,14 @@ judges run in the live call. Re-running all 50 public questions on the tagged co
 
 | Reproduced | Status | TigerGraph queries (name and parameters, in order) | Citations | Answer text | Accuracy |
 |---|---:|---:|---:|---:|---:|
-| Submitted run vs re-run | 50 / 50 | 49 / 50 | 49 / 50 | 44 / 50 | 97.1% vs 96.8% |
+| Submitted run vs re-run | 49 / 50 | 49 / 50 | 49 / 50 | 48 / 50 | 96.8% vs 95.8% |
 
-The answers that differ are prose ones, reworded with the same facts ("2028-07-24 05:15 UTC"
-against "05:15 UTC on 24 July 2028"): the model runs at temperature 0 with a fixed seed, but its
-wording is not byte-identical between calls. Across all public runs of the final code accuracy
-stayed within 96.8–97.1%. [`scripts/check_submission.py`](scripts/check_submission.py) checks
+Two questions came back different. For one "why" question the planner picked another tool on
+the re-run (`explain_event` instead of `search_text`), found no stated reason there and replied
+`not_in_corpus`; one prose answer was reworded and cited one document fewer. The model runs at
+temperature 0 with a fixed seed, but its calls are not byte-identical: a re-run before the
+planner fix reproduced all 50 answers, and the Cohere system reproduced 44 of 50.
+[`scripts/check_submission.py`](scripts/check_submission.py) checks
 both answer files, the query logs and `metrics.json` against every format rule in the brief.
 
 **Dev set.** [`benchmarks/round2/dev_questions.jsonl`](benchmarks/round2/dev_questions.jsonl) was
@@ -81,8 +132,9 @@ passage could push the right film out of the evidence. Film vertices now keep th
 text search reads them for every film it lands on, and each passage gets a fair share of the
 evidence budget; dev rose from 86.8% to 92.2% with public unchanged. A live test in the console
 then asked "Who composed the music for Gattaca?": a named film goes to `film_facts`, which could
-not read credits, so it now can (dev 92.8%, public 97.1%). Still missed: a kayak event asked as
-"two-man 1000 m kayak sprint", and one governor asked by dates alone.
+not read credits, so it now can (dev 92.8%, public 97.1%, both graded by `command-a-03-2025` on
+the Cohere system). On Gemini, after the planner fix below, dev scores 94.5% with all 52 statuses
+right (graded by `gemini-4-neon`).
 
 **180 fresh questions.** The public and dev questions were used while building, so neither shows
 how STELLIUM does on questions nobody tuned it for.
@@ -90,18 +142,24 @@ how STELLIUM does on questions nobody tuned it for.
 events no public or dev question touches (event winners, medal leaders, distinct gold-winning
 nations, most or fewest nations, competitor counts, and editions the corpus does not hold), with
 every gold answer computed in code from the corpus by
-[`scripts/build_fresh_set.py`](scripts/build_fresh_set.py). The submitted code scored **99.4%**
+[`scripts/build_fresh_set.py`](scripts/build_fresh_set.py). The tagged code scores **99.4%**
 (95% interval 98.3–100), with 179 of 180 statuses right and all 30 missing editions answered
-`not_in_corpus`. The one miss asks for the LA 2028 "B-Girls" winner, an event stored without a
-gender.
+`not_in_corpus`; the one miss asks for the LA 2028 "B-Girls" winner, an event stored without a
+gender. This set caught a Gemini habit that the public questions never showed: the first Gemini
+run scored 94.4%, because the planner added genders and words the questions never used ("mixed
+Nacra 17", a men's filter for boxing light welterweight), so the event lookup found nothing. The
+planner's rules now set a gender only when the question states one and keep the question's own
+words for the event: fresh rose to 99.4%, dev from 90.4% to 94.5%, and every public answer stayed
+the same.
 
 The hidden set was only run at freeze and only checked for format, never read for content. It was
 run five times in all, each time with the final code of that moment: the first format check found
 one answer with no TigerGraph step (now a text-search fallback), and the dev-set expansion and
 the live test above led to the two credits fixes. The fifth run tested a stricter status rule
 (an item settled only by missing evidence is never established): public status reached 50/50, but
-a re-run of the same code turned a "why" answer into `not_in_corpus`, so the rule was reverted
-and the fourth run's files are the submission.
+a re-run of the same code turned a "why" answer into `not_in_corpus`, so the rule was reverted.
+The move to Gemini brought two more runs, each again checked for format only: one at the switch,
+and one after the planner fix above, whose files are the ones in `submission/round2/`.
 
 ## Architecture
 
@@ -138,17 +196,20 @@ proves the live vertex and edge counts equal the counts built in memory before i
 | LA 2028 source records (39) | `Source:` and `Published:` lines with zone → UTC | `SourceRecord -PUBLISHED_BY→ Source`, `-ABOUT→ Event`, `-MENTIONS→ Athlete` |
 | Every document (3,530) | sections split at headings | `Document -HAS_SECTION→ Section`, each section with a 512-d `embedding` (HNSW, cosine) |
 
-Source records are read once at build time by one LLM call each (temperature 0, fixed JSON
-schema, cached in [`data/round2/record_extractions.json`](data/round2/record_extractions.json)
-so rebuilds need no model call). The model picks the events from the graph's own LA 2028 list,
+Source records are read once at build time by one LLM call each (`command-a-03-2025`,
+temperature 0, fixed JSON schema, cached in
+[`data/round2/record_extractions.json`](data/round2/record_extractions.json) so rebuilds need no
+model call). The model picks the events from the graph's own LA 2028 list,
 names the athletes, the issuer kind and how final the record says it is, and every stated time.
 Code then converts times to UTC, computes an authority score (finality first, issuer second,
 capped for third parties, never publication time), and checks the event links against the
 athletes the record names. Mentions link only to athletes the event articles already know.
 
-Every section (title, heading and the first 2,000 characters) is embedded once with Cohere
-`embed-v4.0` at 512 dimensions, a Matryoshka prefix of the full vector, and cached by a hash of
-the text, so a rebuild of the same corpus makes no embedding call.
+Every section (title, heading and the first 2,000 characters) is embedded once with
+`gemini-embedding-2` at 512 dimensions, a Matryoshka prefix of the full vector, written in
+Google's retrieval form (`title: … | text: …` for sections, `task: search result | query: …` for
+questions), and cached per model by a hash of the text, so a rebuild of the same corpus makes no
+embedding call. The first Round 2 runs used Cohere `embed-v4.0`; both caches are committed.
 
 The schema is declared once in [`src/round2/schema.py`](src/round2/schema.py) and that one
 declaration renders the GSQL, validates every upserted row and lists the counted types.
@@ -198,7 +259,7 @@ Needs [uv](https://docs.astral.sh/uv/) (installs the locked environment, Python 
 (for the local TigerGraph), or a TigerGraph Savanna workspace instead of Docker.
 
 ```bash
-cp .env.example .env              # TigerGraph and Cohere keys; local Docker works as is
+cp .env.example .env              # TigerGraph and Gemini keys; local Docker works as is
 ./build.sh corpus.jsonl            # ~5 min: graph, queries, verified counts
 ./run.sh questions_public.jsonl answers_public.jsonl
 ./run.sh questions_hidden.jsonl answers_hidden.jsonl
@@ -227,7 +288,8 @@ its TigerGraph query log to `logs/` next to the answer file.
 **Accuracy method.** Fact-level F1 against the published answers: a structured answer is
 flattened into facts (each list row is one fact made of all its values), so missing and extra
 items both cost; `not_in_corpus` questions score on status; prose answers are graded by an LLM
-judge against the published answer; a `not_in_corpus` reply to an answerable question scores 0.
+judge (`gemini-4-neon`, a different model from the one that answers) against the published
+answer; a `not_in_corpus` reply to an answerable question scores 0.
 
 ## Rules we hold ourselves to
 
@@ -235,7 +297,11 @@ judge against the published answer; a `not_in_corpus` reply to an answerable que
 - No question ids and no answers in the code; a test fails if a question id appears in
   `src/round2/` ([`tests/test_round2/test_boundaries.py`](tests/test_round2/test_boundaries.py)).
 - The Round 2 system imports nothing from the Round 1 pipelines (same test).
-- Both runs use the same code and settings: temperature 0, seed 2028, `command-a-03-2025`.
+- Both runs use the same code and settings: `gemini-3.8-flash` plans and composes (temperature
+  0, seed 2028, thinking level low) and `gemini-embedding-2` embeds the questions.
+- The Gemini key lives only in `.env`, goes to Google in a request header, and the quality gate
+  fails if any `.env` secret or Google key shape appears in a tracked file or the built site
+  ([`scripts/scan_secrets.py`](scripts/scan_secrets.py)).
 
 ## Engineering
 
@@ -250,10 +316,12 @@ judge against the published answer; a `not_in_corpus` reply to an answerable que
 
 ## Limitations
 
-- Prose answers vary in wording between runs. A full public re-run reproduced 50/50 statuses,
-  49/50 TigerGraph query sequences, 49/50 citation sets and 44/50 answers word for word.
-- Two dev questions still miss: an event asked by a description instead of its name ("two-man
-  1000 m kayak sprint" for K-2 1000 m), and a governor asked by term dates alone.
+- Runs are not byte-identical. A full public re-run of the tagged code reproduced 49/50
+  statuses, 49/50 TigerGraph query sequences, 49/50 citation sets and 48/50 answers word for
+  word; the one status change is a "why" question for which the planner picked another tool.
+- Some dev questions earn partial credit: an event asked by a description instead of its name
+  ("two-man 1000 m kayak sprint" for K-2 1000 m), governors asked by term dates or by a later
+  office, and the bronze count of the LA 2028 men's sabre.
 - Team medals in flattened infobox fields are credited to the nation, never to an athlete.
 - One public question (r2-pub-048) is still answered where the key expects `partial`.
 
