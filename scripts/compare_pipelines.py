@@ -26,7 +26,7 @@ from scripts.eval_stats import (
 )
 from src.round2.llm import model_from_env
 from src.round2.metrics import summarise
-from src.round2.score import ACCURACY_METHOD, score_run
+from src.round2.score import accuracy_method, score_run
 
 ORDER = ("rag", "graphrag", "agentic")
 NAMES = {"rag": "RAG", "graphrag": "GraphRAG", "agentic": "Agentic GraphRAG"}
@@ -59,6 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     cache_path = judge_cache_path()
     cache: dict[str, float] = json.loads(cache_path.read_text()) if cache_path.exists() else {}
     chat = judge = None
+    judge_model = model_from_env(os.environ, "judge") if args.judge else None
     if args.judge:
         from src.round2.clients import open_chat
         from src.round2.score import llm_judge
@@ -80,7 +81,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             values = [scores[q].score for q in qids]
             lo, hi = bootstrap_ci(values)
             accuracy = round(100 * mean(values), 1)
-            metrics = summarise(lines, accuracy_pct=accuracy, accuracy_method=ACCURACY_METHOD)
+            metrics = summarise(
+                lines, accuracy_pct=accuracy, accuracy_method=accuracy_method(judge_model)
+            )
             pred = [str(by_qid[q]["status"]) for q in qids]
             rows[name] = {
                 "pipeline": NAMES[name],
@@ -136,7 +139,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     embed_models = {model for name in ORDER for model in used[name][1]}
     if any(used[name][0] != chat_models for name in ORDER):
         raise SystemExit(f"the pipelines used different chat models: {used}")
-    judge_model = model_from_env(os.environ, "judge") if args.judge else None
     summary = {
         "questions": len(gold),
         "llm": f"{' + '.join(sorted(chat_models))}, temperature 0, seed 2028, in all three pipelines",
@@ -144,7 +146,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "judge": judge_model,
         "vector_db": "TigerGraph Community Edition 4.2.6 native vector search (HNSW, cosine)",
         "graph_backend": "TigerGraph Community Edition 4.2.6 (Docker)",
-        "accuracy_method": ACCURACY_METHOD,
+        "accuracy_method": accuracy_method(judge_model),
         "pipelines": [rows[name] for name in ORDER],
         "paired_comparisons": pairs,
     }

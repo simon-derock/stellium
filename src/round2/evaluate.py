@@ -12,7 +12,7 @@ from pathlib import Path
 from src.round2.clients import open_chat
 from src.round2.llm import model_from_env
 from src.round2.metrics import check_line, read_answers, summarise
-from src.round2.score import ACCURACY_METHOD, Judge, llm_judge, score_run
+from src.round2.score import Judge, accuracy_method, llm_judge, score_run
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -35,9 +35,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     gold = [json.loads(line) for line in args.gold.read_text(encoding="utf-8").splitlines() if line]
     public = read_answers(args.public)
     judge: Judge | None = None
-    chat = open_chat(os.environ) if args.judge else None
-    if chat is not None:
-        judge = llm_judge(chat, model_from_env(os.environ, "judge"))
+    judge_model = model_from_env(os.environ, "judge") if args.judge else None
+    chat = open_chat(os.environ) if judge_model else None
+    if chat is not None and judge_model:
+        judge = llm_judge(chat, judge_model)
     scores = score_run(gold, public, judge)
     accuracy = round(100 * sum(score.score for score in scores) / len(scores), 1)
     by_qid = {line["qid"]: line for line in public}
@@ -61,7 +62,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if args.metrics:
         metrics = {
-            "public": summarise(public, accuracy_pct=accuracy, accuracy_method=ACCURACY_METHOD)
+            "public": summarise(
+                public, accuracy_pct=accuracy, accuracy_method=accuracy_method(judge_model)
+            )
         }
         if args.hidden:
             metrics["hidden"] = summarise(

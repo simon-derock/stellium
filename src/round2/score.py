@@ -171,13 +171,18 @@ def score_run(
     ]
 
 
-ACCURACY_METHOD = (
-    "Fact-level F1 against the published answers: structured answers are flattened into facts "
-    "(each list row is one fact of all its values), so missing and extra items both cost; "
-    "not_in_corpus questions score on status; free-text answers are graded by an LLM judge "
-    "(command-a-03-2025) against the published answer; a not_in_corpus reply to an answerable "
-    "question scores 0. Mean over the 50 public questions."
-)
+def accuracy_method(judge_model: str | None) -> str:
+    graded = (
+        f"graded by an LLM judge ({judge_model}) against the published answer"
+        if judge_model
+        else "scored by recall of the published answer's key terms"
+    )
+    return (
+        "Fact-level F1 against the published answers: structured answers are flattened into "
+        "facts (each list row is one fact of all its values), so missing and extra items both "
+        f"cost; not_in_corpus questions score on status; free-text answers are {graded}; a "
+        "not_in_corpus reply to an answerable question scores 0. Mean over the 50 public questions."
+    )
 
 
 _JUDGE_SCHEMA: dict[str, Any] = {
