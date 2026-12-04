@@ -1,0 +1,115 @@
+{
+  "questions": 50,
+  "llm": "gemini-3.8-flash, temperature 0, seed 2028, in all three pipelines",
+  "embeddings": "gemini-embedding-2, 512 dimensions, in all three pipelines",
+  "judge": "gemini-4-neon",
+  "vector_db": "TigerGraph Community Edition 4.2.6 native vector search (HNSW, cosine)",
+  "graph_backend": "TigerGraph Community Edition 4.2.6 (Docker)",
+  "accuracy_method": "Fact-level F1 against the published answers: structured answers are flattened into facts (each list row is one fact of all its values), so missing and extra items both cost; not_in_corpus questions score on status; free-text answers are graded by an LLM judge (gemini-4-neon) against the published answer; a not_in_corpus reply to an answerable question scores 0. Mean over the 50 public questions.",
+  "pipelines": [
+    {
+      "pipeline": "RAG",
+      "answers": "benchmarks/round2/pipelines/rag/answers_public.jsonl",
+      "accuracy_pct": 50.3,
+      "accuracy_ci95": [
+        37.4,
+        63.4
+      ],
+      "full_credit": 21,
+      "status_correct": 27,
+      "status_kappa": 0.2,
+      "citation_precision": 0.74,
+      "citation_recall": 0.67,
+      "invented_answers": 0,
+      "tokens_per_question_avg": 3094.0,
+      "latency_ms_avg": 4548.3,
+      "latency_ms_p50": 3915,
+      "latency_ms_p95": 7798,
+      "llm_calls_per_question_avg": 2.0,
+      "tigergraph_queries_per_question_avg": 1.0,
+      "trace_steps_per_question_avg": 4.0,
+      "answers_with_tigergraph_step": 50,
+      "cost_usd_total": 0.1463
+    },
+    {
+      "pipeline": "GraphRAG",
+      "answers": "benchmarks/round2/pipelines/graphrag/answers_public.jsonl",
+      "accuracy_pct": 74.4,
+      "accuracy_ci95": [
+        63.8,
+        84.4
+      ],
+      "full_credit": 29,
+      "status_correct": 45,
+      "status_kappa": 0.66,
+      "citation_precision": 0.76,
+      "citation_recall": 0.72,
+      "invented_answers": 0,
+      "tokens_per_question_avg": 4387.8,
+      "latency_ms_avg": 5051.3,
+      "latency_ms_p50": 4532,
+      "latency_ms_p95": 9469,
+      "llm_calls_per_question_avg": 2.0,
+      "tigergraph_queries_per_question_avg": 2.52,
+      "trace_steps_per_question_avg": 5.52,
+      "answers_with_tigergraph_step": 50,
+      "cost_usd_total": 0.1998
+    },
+    {
+      "pipeline": "Agentic GraphRAG",
+      "answers": "submission/round2/answers_public.jsonl",
+      "accuracy_pct": 96.8,
+      "accuracy_ci95": [
+        91.8,
+        100.0
+      ],
+      "full_credit": 47,
+      "status_correct": 49,
+      "status_kappa": 0.9,
+      "citation_precision": 0.93,
+      "citation_recall": 1.0,
+      "invented_answers": 0,
+      "tokens_per_question_avg": 3999.6,
+      "latency_ms_avg": 4991.1,
+      "latency_ms_p50": 3347,
+      "latency_ms_p95": 13447,
+      "llm_calls_per_question_avg": 1.44,
+      "tigergraph_queries_per_question_avg": 1.88,
+      "trace_steps_per_question_avg": 4.18,
+      "answers_with_tigergraph_step": 50,
+      "cost_usd_total": 0.1906
+    }
+  ],
+  "paired_comparisons": [
+    {
+      "comparison": "GraphRAG vs RAG",
+      "accuracy_gain_pts": 24.1,
+      "ci95": [
+        14.2,
+        34.7
+      ],
+      "p_bootstrap": 0.0,
+      "mcnemar_p": 0.021
+    },
+    {
+      "comparison": "Agentic GraphRAG vs RAG",
+      "accuracy_gain_pts": 46.5,
+      "ci95": [
+        33.3,
+        59.5
+      ],
+      "p_bootstrap": 0.0,
+      "mcnemar_p": 0.0
+    },
+    {
+      "comparison": "Agentic GraphRAG vs GraphRAG",
+      "accuracy_gain_pts": 22.4,
+      "ci95": [
+        12.1,
+        33.2
+      ],
+      "p_bootstrap": 0.0,
+      "mcnemar_p": 0.0
+    }
+  ]
+}
