@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from src.round2.agent import Agent, Settings
-from src.round2.llm import CohereChat
+from src.round2.clients import open_chat
+from src.round2.llm import ChatClient
 from src.round2.querylog import QueryLog
 from src.round2.tigergraph import TgSettings, TigerGraph
 
@@ -40,7 +41,7 @@ def run(
     answers_path: Path,
     env: Mapping[str, str],
     *,
-    chat: CohereChat | None = None,
+    chat: ChatClient | None = None,
     tg: TigerGraph | None = None,
 ) -> list[dict[str, Any]]:
     questions = read_questions(questions_path)
@@ -51,7 +52,7 @@ def run(
     log = QueryLog(log_path)
     graph = tg or TigerGraph(TgSettings.from_env(env), log=log)
     graph.log = log
-    client = chat or CohereChat()
+    client = chat or open_chat(env)
     agent = Agent(graph, client, Settings.from_env(env))
     lines: list[dict[str, Any]] = []
     started = time.perf_counter()

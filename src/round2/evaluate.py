@@ -9,7 +9,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from src.round2.llm import CohereChat, model_from_env
+from src.round2.clients import open_chat
+from src.round2.llm import model_from_env
 from src.round2.metrics import check_line, read_answers, summarise
 from src.round2.score import ACCURACY_METHOD, Judge, llm_judge, score_run
 
@@ -34,7 +35,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     gold = [json.loads(line) for line in args.gold.read_text(encoding="utf-8").splitlines() if line]
     public = read_answers(args.public)
     judge: Judge | None = None
-    chat = CohereChat() if args.judge else None
+    chat = open_chat(os.environ) if args.judge else None
     if chat is not None:
         judge = llm_judge(chat, model_from_env(os.environ, "judge"))
     scores = score_run(gold, public, judge)

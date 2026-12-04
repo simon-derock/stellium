@@ -21,7 +21,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from src.round2.llm import CohereChat, LlmError, model_from_env
+from src.round2.clients import open_chat
+from src.round2.llm import ChatClient, LlmError, model_from_env
 from src.round2.querylog import QueryLog
 from src.round2.run import log_path_for, read_questions
 from src.round2.text import fold
@@ -170,7 +171,7 @@ PIPELINES: Mapping[str, Callable[[Tracer, str, str], Outcome]] = {
 
 class Baseline:
     # Same answer-line format as the agent, so one scorer and one metrics script cover all three.
-    def __init__(self, name: str, tg: TigerGraph, chat: CohereChat, model: str) -> None:
+    def __init__(self, name: str, tg: TigerGraph, chat: ChatClient, model: str) -> None:
         self.name = name
         self.pipeline = PIPELINES[name]
         self.tg = tg
@@ -212,7 +213,7 @@ def run(name: str, questions_path: Path, answers_path: Path, env: Mapping[str, s
         stale.unlink(missing_ok=True)
     log = QueryLog(log_path)
     graph = TigerGraph(TgSettings.from_env(env), log=log)
-    chat = CohereChat()
+    chat = open_chat(env)
     baseline = Baseline(name, graph, chat, model_from_env(env, "composer"))
     try:
         with graph.tagged("setup"):

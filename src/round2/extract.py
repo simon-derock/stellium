@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from src.round2.events import EventDoc
-from src.round2.llm import CohereChat
+from src.round2.llm import ChatClient
 from src.round2.records import SourceRecord
 
 PROMPT_VERSION = "records-v1"
@@ -251,7 +251,7 @@ def extract_records(
     records: Sequence[SourceRecord],
     events: Sequence[EventDoc],
     *,
-    chat: CohereChat | None,
+    chat: ChatClient | None,
     model: str,
     cache_path: Path = CACHE_PATH,
 ) -> dict[str, RecordFacts]:

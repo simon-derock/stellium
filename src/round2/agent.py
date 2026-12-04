@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from src.round2.llm import CohereChat, LlmError, model_from_env
+from src.round2.llm import ChatClient, LlmError, model_from_env
 from src.round2.plan import Args, Plan, PlanError
 from src.round2.planner import Catalog, load_catalog, plan_question
 from src.round2.textual import explain_event, search_text, source_records
@@ -35,7 +35,7 @@ class Settings:
 
 
 class Agent:
-    def __init__(self, tg: TigerGraph, chat: CohereChat, settings: Settings) -> None:
+    def __init__(self, tg: TigerGraph, chat: ChatClient, settings: Settings) -> None:
         self.tg = tg
         self.chat = chat
         self.settings = settings

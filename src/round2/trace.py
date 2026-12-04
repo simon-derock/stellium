@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from src.round2.llm import CohereChat, LlmResult
+from src.round2.llm import ChatClient, LlmResult
 from src.round2.querylog import utc_stamp
 from src.round2.tigergraph import TigerGraph
 
@@ -53,9 +53,10 @@ class Step:
 @dataclass(slots=True)
 class Tracer:
     tg: TigerGraph
-    chat: CohereChat | None
+    chat: ChatClient | None
     steps: list[Step] = field(default_factory=list)
     cost_usd: float = 0.0
+    embed_model: str = ""  # the model that embedded the last query
     wall: Callable[[], datetime] = lambda: datetime.now(UTC)
 
     def _next(self) -> int:
@@ -117,6 +118,7 @@ class Tracer:
         started = utc_stamp(self.wall())
         result = self.chat.embed([text], input_type="search_query")
         self.cost_usd += result.cost_usd
+        self.embed_model = result.model
         self.steps.append(
             Step(
                 step=self._next(),

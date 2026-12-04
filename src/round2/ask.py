@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from src.round2.agent import Agent, Settings
-from src.round2.llm import CohereChat
+from src.round2.clients import open_chat
 from src.round2.querylog import QueryLog
 from src.round2.tigergraph import TgSettings, TigerGraph
 
@@ -63,7 +63,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         pass
     log = QueryLog(LIVE_LOG)
     tg = TigerGraph(TgSettings.from_env(os.environ), log=log)
-    chat = CohereChat()
+    chat = open_chat(os.environ)
     try:
         agent = Agent(tg, chat, Settings.from_env(os.environ))
         with tg.tagged("setup"):
