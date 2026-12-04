@@ -219,7 +219,8 @@ def cached_judge(judge: Judge | None, cache: dict[str, float]) -> Judge | None:
         return None
 
     def grade(question: str, reference: str, candidate: str) -> float:
-        key = hashlib.sha1("\x1f".join((question, reference, candidate)).encode()).hexdigest()
+        text = "\x1f".join((question, reference, candidate)).encode()
+        key = hashlib.sha1(text, usedforsecurity=False).hexdigest()
         if key not in cache:
             cache[key] = judge(question, reference, candidate)
         return cache[key]
