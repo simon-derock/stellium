@@ -94,6 +94,7 @@ export interface R2Fresh {
 }
 
 export interface R2Data {
+  models?: { llm: string; embeddings: string; judge: string | null };
   pipelines?: R2Pipelines;
   fresh?: R2Fresh;
   metrics: { public: R2Metrics; hidden: R2Metrics };

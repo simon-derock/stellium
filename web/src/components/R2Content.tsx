@@ -167,6 +167,18 @@ export function Results({ data }: { data: R2Data }) {
       <p>
         The submitted runs, one after the other with the tagged code. Public accuracy is graded fact by fact against the
         published answers; the organisers score the hidden set.
+        {data.models && (
+          <>
+            {" "}
+            Answers by <code>{data.models.llm}</code> (plan and compose) with <code>{data.models.embeddings}</code>{" "}
+            embeddings{data.models.judge && (
+              <>
+                ; accuracy graded by <code>{data.models.judge}</code>, a different model
+              </>
+            )}
+            .
+          </>
+        )}
       </p>
       <div className="ledger-wrap">
         <table className="ledger">
