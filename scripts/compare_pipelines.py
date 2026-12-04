@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from itertools import combinations
 from pathlib import Path
 from statistics import mean
@@ -23,11 +24,24 @@ from scripts.eval_stats import (
     mcnemar_exact,
     paired_bootstrap,
 )
+from src.round2.llm import model_from_env
 from src.round2.metrics import summarise
 from src.round2.score import ACCURACY_METHOD, score_run
 
 ORDER = ("rag", "graphrag", "agentic")
 NAMES = {"rag": "RAG", "graphrag": "GraphRAG", "agentic": "Agentic GraphRAG"}
+
+
+def models_used(lines: Sequence[Mapping[str, Any]]) -> tuple[set[str], set[str]]:
+    # The chat and embedding models named in the traces' model steps, so the table states what
+    # actually ran rather than what was configured.
+    chat: set[str] = set()
+    embed: set[str] = set()
+    for line in lines:
+        for step in line.get("trace", []):
+            if step.get("model"):
+                (embed if "embed" in str(step["model"]) else chat).add(str(step["model"]))
+    return chat, embed
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -46,10 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     cache: dict[str, float] = json.loads(cache_path.read_text()) if cache_path.exists() else {}
     chat = judge = None
     if args.judge:
-        import os
-
         from src.round2.clients import open_chat
-        from src.round2.llm import model_from_env
         from src.round2.score import llm_judge
 
         chat = open_chat(os.environ)
@@ -59,10 +70,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     truth = [str(g["status"]) for g in gold]
     rows: dict[str, dict[str, Any]] = {}
     per_q: dict[str, list[float]] = {}
+    used: dict[str, tuple[set[str], set[str]]] = {}
     try:
         for name in ORDER:
             lines = [json.loads(x) for x in Path(paths[name]).read_text().splitlines() if x]
             by_qid = {str(line["qid"]): line for line in lines}
+            used[name] = models_used(lines)
             scores = {s.qid: s for s in score_run(gold, lines, grade)}
             values = [scores[q].score for q in qids]
             lo, hi = bootstrap_ci(values)
@@ -119,10 +132,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "mcnemar_p": round(mcnemar_exact(only_a, only_b), 3),
             }
         )
+    chat_models = {model for name in ORDER for model in used[name][0]}
+    embed_models = {model for name in ORDER for model in used[name][1]}
+    if any(used[name][0] != chat_models for name in ORDER):
+        raise SystemExit(f"the pipelines used different chat models: {used}")
+    judge_model = model_from_env(os.environ, "judge") if args.judge else None
     summary = {
         "questions": len(gold),
-        "llm": "command-a-03-2025 (Cohere), temperature 0, seed 2028, in all three pipelines",
-        "embeddings": "embed-v4.0 (Cohere), 512 dimensions, in all three pipelines",
+        "llm": f"{' + '.join(sorted(chat_models))}, temperature 0, seed 2028, in all three pipelines",
+        "embeddings": f"{' + '.join(sorted(embed_models))}, 512 dimensions, in all three pipelines",
+        "judge": judge_model,
         "vector_db": "TigerGraph Community Edition 4.2.6 native vector search (HNSW, cosine)",
         "graph_backend": "TigerGraph Community Edition 4.2.6 (Docker)",
         "accuracy_method": ACCURACY_METHOD,
