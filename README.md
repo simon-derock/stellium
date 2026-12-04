@@ -84,6 +84,17 @@ then asked "Who composed the music for Gattaca?": a named film goes to `film_fac
 not read credits, so it now can (dev 92.8%, public 97.1%). Still missed: a kayak event asked as
 "two-man 1000 m kayak sprint", and one governor asked by dates alone.
 
+**180 fresh questions.** The public and dev questions were used while building, so neither shows
+how STELLIUM does on questions nobody tuned it for.
+[`benchmarks/round2/fresh/`](benchmarks/round2/fresh/README.md) asks the published styles about
+events no public or dev question touches (event winners, medal leaders, distinct gold-winning
+nations, most or fewest nations, competitor counts, and editions the corpus does not hold), with
+every gold answer computed in code from the corpus by
+[`scripts/build_fresh_set.py`](scripts/build_fresh_set.py). The submitted code scored **99.4%**
+(95% interval 98.3–100), with 179 of 180 statuses right and all 30 missing editions answered
+`not_in_corpus`. The one miss asks for the LA 2028 "B-Girls" winner, an event stored without a
+gender.
+
 The hidden set was only run at freeze and only checked for format, never read for content. It was
 run five times in all, each time with the final code of that moment: the first format check found
 one answer with no TigerGraph step (now a text-search fallback), and the dev-set expansion and
@@ -254,8 +265,8 @@ judge against the published answer; a `not_in_corpus` reply to an answerable que
 | [`src/round2/`](src/round2/) | the Round 2 system: parsers, schema, loader, installed queries, tools, planner, composer, validator, traces, metrics |
 | [`tests/test_round2/`](tests/test_round2/) | unit and boundary tests with scripted TigerGraph and LLM stubs |
 | [`submission/round2/`](submission/round2/) | the submitted answers, metrics, query logs and graph counts |
-| [`benchmarks/round2/`](benchmarks/round2/) | the dev set and its results, and the public re-run used for repeatability |
-| [`scripts/`](scripts/) | `check_submission.py`, `reproduce.py`, `export_round2_site.py` (and Round 1 tools) |
+| [`benchmarks/round2/`](benchmarks/round2/) | the dev set and its results, the public re-run used for repeatability, and the 180 fresh questions (`fresh/`) |
+| [`scripts/`](scripts/) | `check_submission.py`, `reproduce.py`, `export_round2_site.py`, `eval_stats.py` (bootstrap intervals, paired tests), `build_fresh_set.py` (and Round 1 tools) |
 | [`data/round2/`](data/round2/) | build caches: source-record extractions and section embeddings, so a rebuild needs no model call |
 | [`web/`](web/) | the graph console: the canvas is projected in the browser from the graph data `./build.sh` loads; hosted, it replays the recorded runs; beside TigerGraph (`./serve.sh`) it answers live |
 
