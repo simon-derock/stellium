@@ -18,10 +18,10 @@ r2-pub-016     same    same    same    same
 r2-pub-017     same    same    same    same
 r2-pub-018     same    same    same    same
 r2-pub-019     same    same    same    same
-r2-pub-020     same    DIFF    same    same
+r2-pub-020     same    same    same    same
 r2-pub-021     same    same    same    same
-r2-pub-022     same    same    same    same
-r2-pub-023     same    DIFF    same    same
+r2-pub-022     DIFF    DIFF    same    DIFF
+r2-pub-023     same    DIFF    DIFF    same
 r2-pub-024     same    same    same    same
 r2-pub-025     same    same    same    same
 r2-pub-026     same    same    same    same
@@ -38,19 +38,19 @@ r2-pub-036     same    same    same    same
 r2-pub-037     same    same    same    same
 r2-pub-038     same    same    same    same
 r2-pub-039     same    same    same    same
-r2-pub-040     same    DIFF    same    same
-r2-pub-041     same    DIFF    same    DIFF
+r2-pub-040     same    same    same    same
+r2-pub-041     same    same    same    same
 r2-pub-042     same    same    same    same
 r2-pub-043     same    same    same    same
 r2-pub-044     same    same    same    same
-r2-pub-045     same    DIFF    DIFF    same
+r2-pub-045     same    same    same    same
 r2-pub-046     same    same    same    same
-r2-pub-047     same    DIFF    same    same
+r2-pub-047     same    same    same    same
 r2-pub-048     same    same    same    same
 r2-pub-049     same    same    same    same
 r2-pub-050     same    same    same    same
-status: 50/50 reproduced
-answer: 44/50 reproduced
+status: 49/50 reproduced
+answer: 48/50 reproduced
 citations: 49/50 reproduced
 graph_queries: 49/50 reproduced
-accuracy 96.8% | status 49/50 | citation precision 0.97 recall 0.95 | lines with problems 0
+accuracy 95.8% | status 48/50 | citation precision 0.94 recall 1.00 | lines with problems 0
