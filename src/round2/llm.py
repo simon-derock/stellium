@@ -1,14 +1,15 @@
 # Cohere chat for Round 2: one synchronous call per planner, composer or extraction step, with
 # JSON-schema output, temperature 0 and a fixed seed so a rerun asks the model the same way.
 # Keys come from the shared tiered pool (COHERE_KEY_TIERS); a throttled key hands the request
-# to the next one, a spent or rejected key is parked for the rest of the process.
+# to the next one, a spent or rejected key is parked for the rest of the process. Gemini models
+# (src/round2/gemini.py) are called the same way and return the same results.
 from __future__ import annotations
 
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
@@ -37,6 +38,15 @@ PRICES: Mapping[str, tuple[float, float]] = {
     "command-r-08-2024": (0.15, 0.60),
     "command-r7b-12-2024": (0.0375, 0.15),
     "embed-v4.0": (0.12, 0.0),
+    # Gemini API paid tier, standard rates in December 2026; output includes thinking tokens.
+    # gemini-3.8-flash rises to (1.50, 7.50) on 1 January 2027.
+    "gemini-3.8-flash": (0.75, 3.75),
+    "gemini-3-flash-preview": (0.50, 3.00),
+    "gemini-3.1-pro-preview": (2.00, 12.00),
+    "gemini-4-hydrogen": (1.50, 7.50),
+    "gemini-4-neon": (3.00, 15.00),
+    "gemini-4-carbon": (4.00, 20.00),
+    "gemini-embedding-2": (0.20, 0.0),
 }
 _RETRY_ELSEWHERE = frozenset({429, 500, 502, 503, 504})
 _MAX_ATTEMPTS = 12
@@ -85,6 +95,39 @@ def model_from_env(env: Mapping[str, str], role: str) -> str:
         or env.get("STELLIUM_R2_MODEL")
         or DEFAULT_MODEL
     )
+
+
+def embed_model_from_env(env: Mapping[str, str]) -> str:
+    # Queries must be embedded by the model that embedded the sections in the graph.
+    return env.get("STELLIUM_R2_EMBED_MODEL") or EMBED_MODEL
+
+
+def is_gemini(model: str) -> bool:
+    return model.startswith("gemini-")
+
+
+class ChatClient(Protocol):
+    # What the agent, the baselines, the build and the judge need from a model client.
+    def chat(
+        self,
+        messages: Sequence[Mapping[str, str]],
+        *,
+        model: str = ...,
+        schema: Mapping[str, Any] | None = ...,
+        max_tokens: int = ...,
+    ) -> LlmResult: ...
+
+    def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        input_type: str,
+        model: str = ...,
+        dimension: int = ...,
+        patient: bool = ...,
+    ) -> EmbedResult: ...
+
+    def close(self) -> None: ...
 
 
 def _text_of(body: Mapping[str, Any]) -> str:
