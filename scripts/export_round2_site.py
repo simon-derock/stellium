@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from scripts.eval_stats import CACHE, cached_judge
 from src.round2.build import read_records
 from src.round2.corpus import read_corpus
 from src.round2.graphdata import GraphData, build_graph
@@ -21,6 +22,8 @@ from src.round2.score import llm_judge, score_run
 
 SUBMISSION = Path("submission/round2")
 RESULTS = Path("benchmarks/round2/results")
+PIPELINES = Path("benchmarks/round2/pipelines/summary.json")
+FRESH = Path("benchmarks/round2/fresh")
 OUT = Path("web/public/round2/data.json")
 CATALOG = Path("web/public/round2/catalog.json")
 # Trace fields the page shows; the rest (started_at, notes) stay in the repo files.
@@ -149,6 +152,26 @@ def recorded(questions: Path, answers: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def fresh_summary() -> dict[str, Any] | None:
+    # The 180 fresh questions (gold computed from the corpus) answered by the submitted code.
+    questions, answers = FRESH / "questions_fresh.jsonl", FRESH / "answers_fresh.jsonl"
+    if not (questions.exists() and answers.exists()):
+        return None
+    gold = _lines(questions)
+    scores = score_run(gold, _lines(answers))
+    styles: dict[str, list[float]] = {}
+    for question, score in zip(gold, scores, strict=True):
+        styles.setdefault(str(question["qid"]).split("-")[1], []).append(score.score)
+    count = len(scores)
+    return {
+        "questions": count,
+        "accuracy_pct": round(100 * sum(s.score for s in scores) / count, 1),
+        "full_credit": sum(s.score >= 0.999 for s in scores),
+        "status_ok": sum(s.status_ok for s in scores),
+        "styles": {name: round(100 * sum(v) / len(v), 1) for name, v in sorted(styles.items())},
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("questions_dir", type=Path)
@@ -164,7 +187,11 @@ def main(argv: list[str] | None = None) -> int:
     answers = read_answers(SUBMISSION / "answers_public.jsonl")
     chat = CohereChat() if args.judge else None
     judge = llm_judge(chat, model_from_env(os.environ, "judge")) if chat else None
-    scores = {score.qid: score for score in score_run(gold, answers, judge)}
+    # Judge grades are cached (scripts/eval_stats), so re-exporting regrades nothing.
+    cache: dict[str, float] = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    scores = {score.qid: score for score in score_run(gold, answers, cached_judge(judge, cache))}
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.write_text(json.dumps(cache))
     if chat is not None:
         chat.close()
     by_qid = {line["qid"]: line for line in answers}
@@ -203,6 +230,11 @@ def main(argv: list[str] | None = None) -> int:
             Path("benchmarks/round2/dev_questions.jsonl"), RESULTS / "answers_dev.jsonl"
         ),
     }
+    # Shown on the site only when the result files exist.
+    if PIPELINES.exists():
+        data["pipelines"] = _json(PIPELINES)
+    if fresh := fresh_summary():
+        data["fresh"] = fresh
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{OUT}: {len(rows)} answers, graded {data['graded_accuracy_pct']}%")
