@@ -1,5 +1,5 @@
-# The two non-agentic baselines of the three-pipeline comparison. Both use the agent's LLM
-# (command-a-03-2025), embeddings, answer prompt and answer validation, so the only difference
+# The two non-agentic baselines of the three-pipeline comparison. Both use the agent's LLM (the
+# composer model), embeddings, answer prompt and answer validation, so the only difference
 # between the three pipelines is how evidence is gathered:
 #   rag       the question's embedding -> the k nearest sections in TigerGraph's HNSW vector
 #             index -> one answer call. No graph traversal.
