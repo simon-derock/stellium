@@ -38,9 +38,12 @@ Arguments:
 - games_after / games_before: for "the Games held immediately after/before YEAR" (or a host
   city's Games). Never work out that edition's year yourself: the graph knows which Games
   exist, so set games_before/games_after and leave year and years null.
-- gender: men, women or mixed, when the event or question states it.
-- event: the event name as an Olympic programme would write it, with gender and every number
-  ("women's 10 metre air pistol", "men's +100 kg", "men's 4 × 400 metres relay").
+- gender: men, women or mixed, only when the question itself says so (men's, women's, mixed,
+  boys, girls). Never infer it from the sport or the event: the graph knows each event's gender.
+- event: the event as the question names it, with its gender and every number ("women's 10
+  metre air pistol", "men's +100 kg", "men's 4 × 400 metres relay"). Keep the question's words
+  and add none, except to give a common name its programme name (a marathon swim is the 10
+  kilometre): the graph's event names are matched against it.
 - noc: three-letter Olympic nation code (Japan JPN, Netherlands NED, Germany GER).
 - colour: gold, silver, bronze, or any (all medals). "won", "titles", "champions" mean gold.
 - attribute: nations or competitors (for counts), venue or dates (for event_fact).
