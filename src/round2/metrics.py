@@ -23,6 +23,18 @@ def _percentile(values: Sequence[int], share: float) -> int:
     return ordered[rank - 1]
 
 
+def models_used(lines: Sequence[Mapping[str, Any]]) -> tuple[set[str], set[str]]:
+    # The chat and embedding models named in the trace steps, so reports state what actually ran
+    # rather than what was configured.
+    chat: set[str] = set()
+    embed: set[str] = set()
+    for line in lines:
+        for step in line.get("trace", []):
+            if step.get("model"):
+                (embed if "embed" in str(step["model"]) else chat).add(str(step["model"]))
+    return chat, embed
+
+
 def summarise(
     lines: Sequence[Mapping[str, Any]],
     *,

@@ -10,7 +10,7 @@ import argparse
 import json
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from itertools import combinations
 from pathlib import Path
 from statistics import mean
@@ -25,23 +25,11 @@ from scripts.eval_stats import (
     paired_bootstrap,
 )
 from src.round2.llm import model_from_env
-from src.round2.metrics import summarise
+from src.round2.metrics import models_used, summarise
 from src.round2.score import accuracy_method, score_run
 
 ORDER = ("rag", "graphrag", "agentic")
 NAMES = {"rag": "RAG", "graphrag": "GraphRAG", "agentic": "Agentic GraphRAG"}
-
-
-def models_used(lines: Sequence[Mapping[str, Any]]) -> tuple[set[str], set[str]]:
-    # The chat and embedding models named in the traces' model steps, so the table states what
-    # actually ran rather than what was configured.
-    chat: set[str] = set()
-    embed: set[str] = set()
-    for line in lines:
-        for step in line.get("trace", []):
-            if step.get("model"):
-                (embed if "embed" in str(step["model"]) else chat).add(str(step["model"]))
-    return chat, embed
 
 
 def main(argv: Sequence[str] | None = None) -> int:

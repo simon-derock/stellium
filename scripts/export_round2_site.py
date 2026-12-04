@@ -18,7 +18,7 @@ from src.round2.clients import open_chat
 from src.round2.corpus import read_corpus
 from src.round2.graphdata import GraphData, build_graph
 from src.round2.llm import model_from_env
-from src.round2.metrics import read_answers
+from src.round2.metrics import models_used, read_answers
 from src.round2.score import llm_judge, score_run
 
 SUBMISSION = Path("submission/round2")
@@ -231,6 +231,12 @@ def main(argv: list[str] | None = None) -> int:
         "dev_answers": recorded(
             Path("benchmarks/round2/dev_questions.jsonl"), RESULTS / "answers_dev.jsonl"
         ),
+    }
+    chat_models, embed_models = models_used(answers)
+    data["models"] = {
+        "llm": " + ".join(sorted(chat_models)),
+        "embeddings": " + ".join(sorted(embed_models)),
+        "judge": model_from_env(os.environ, "judge") if args.judge else None,
     }
     # Shown on the site only when the result files exist.
     if PIPELINES.exists():
