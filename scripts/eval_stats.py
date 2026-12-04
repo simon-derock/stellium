@@ -19,7 +19,7 @@ from typing import Any
 
 from src.round2.score import Judge, score_run
 
-CACHE = Path("scratch/judge_cache.json")
+CACHE = Path("scratch/judge_cache.json")  # grades by command-a-03-2025
 _Z = NormalDist()
 
 
@@ -135,6 +135,16 @@ class Run:
 
 def _key(*parts: str) -> str:
     return hashlib.sha1("\x1f".join(parts).encode()).hexdigest()
+
+
+def judge_cache_path(env: Mapping[str, str] | None = None) -> Path:
+    # Grades are kept per judge model, so no run is ever scored with another judge's grades.
+    import os
+
+    from src.round2.llm import DEFAULT_MODEL, model_from_env
+
+    model = model_from_env(os.environ if env is None else env, "judge")
+    return CACHE if model == DEFAULT_MODEL else CACHE.with_name(f"judge_cache.{model}.json")
 
 
 def cached_judge(judge: Judge | None, cache: dict[str, float]) -> Judge | None:
@@ -316,26 +326,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.exclude:
         dropped = set(args.exclude.read_text(encoding="utf-8").split())
         gold = [g for g in gold if str(g["qid"]) not in dropped]
-    cache: dict[str, float] = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    import dotenv
+
+    dotenv.load_dotenv(".env")
+    cache_path = judge_cache_path()
+    cache: dict[str, float] = json.loads(cache_path.read_text()) if cache_path.exists() else {}
     judge = None
     chat = None
     if args.judge:
         import os
 
-        import dotenv
-
-        from src.round2.llm import CohereChat, model_from_env
+        from src.round2.clients import open_chat
+        from src.round2.llm import model_from_env
         from src.round2.score import llm_judge
 
-        dotenv.load_dotenv(".env")
-        chat = CohereChat()
+        chat = open_chat(os.environ)
         judge = llm_judge(chat, model_from_env(os.environ, "judge"))
     grade = cached_judge(judge, cache)
     try:
         runs = [load_run(spec, gold, grade) for spec in args.run]
     finally:
-        CACHE.parent.mkdir(parents=True, exist_ok=True)
-        CACHE.write_text(json.dumps(cache))
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache))
         if chat is not None:
             chat.close()
     summary = report(gold, runs, print)

@@ -16,10 +16,10 @@ from statistics import mean
 from typing import Any
 
 from scripts.eval_stats import (
-    CACHE,
     bootstrap_ci,
     cached_judge,
     cohen_kappa,
+    judge_cache_path,
     mcnemar_exact,
     paired_bootstrap,
 )
@@ -39,18 +39,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     gold = [json.loads(x) for x in args.gold.read_text(encoding="utf-8").splitlines() if x]
     paths = dict(spec.split("=", 1) for spec in args.runs)
-    cache: dict[str, float] = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    import dotenv
+
+    dotenv.load_dotenv(".env")
+    cache_path = judge_cache_path()
+    cache: dict[str, float] = json.loads(cache_path.read_text()) if cache_path.exists() else {}
     chat = judge = None
     if args.judge:
         import os
 
-        import dotenv
-
-        from src.round2.llm import CohereChat, model_from_env
+        from src.round2.clients import open_chat
+        from src.round2.llm import model_from_env
         from src.round2.score import llm_judge
 
-        dotenv.load_dotenv(".env")
-        chat = CohereChat()
+        chat = open_chat(os.environ)
         judge = llm_judge(chat, model_from_env(os.environ, "judge"))
     grade = cached_judge(judge, cache)
     qids = [str(g["qid"]) for g in gold]
@@ -99,8 +101,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             per_q[name] = values
     finally:
-        CACHE.parent.mkdir(parents=True, exist_ok=True)
-        CACHE.write_text(json.dumps(cache))
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache))
         if chat is not None:
             chat.close()
     pairs = []

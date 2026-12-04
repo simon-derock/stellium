@@ -12,11 +12,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from scripts.eval_stats import CACHE, cached_judge
+from scripts.eval_stats import cached_judge, judge_cache_path
 from src.round2.build import read_records
+from src.round2.clients import open_chat
 from src.round2.corpus import read_corpus
 from src.round2.graphdata import GraphData, build_graph
-from src.round2.llm import CohereChat, model_from_env
+from src.round2.llm import model_from_env
 from src.round2.metrics import read_answers
 from src.round2.score import llm_judge, score_run
 
@@ -185,13 +186,14 @@ def main(argv: list[str] | None = None) -> int:
         pass
     gold = [json.loads(line) for line in (args.questions_dir / "questions_public.jsonl").open()]
     answers = read_answers(SUBMISSION / "answers_public.jsonl")
-    chat = CohereChat() if args.judge else None
+    chat = open_chat(os.environ) if args.judge else None
     judge = llm_judge(chat, model_from_env(os.environ, "judge")) if chat else None
     # Judge grades are cached (scripts/eval_stats), so re-exporting regrades nothing.
-    cache: dict[str, float] = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    cache_path = judge_cache_path()
+    cache: dict[str, float] = json.loads(cache_path.read_text()) if cache_path.exists() else {}
     scores = {score.qid: score for score in score_run(gold, answers, cached_judge(judge, cache))}
-    CACHE.parent.mkdir(parents=True, exist_ok=True)
-    CACHE.write_text(json.dumps(cache))
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps(cache))
     if chat is not None:
         chat.close()
     by_qid = {line["qid"]: line for line in answers}
