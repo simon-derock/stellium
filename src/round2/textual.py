@@ -38,8 +38,9 @@ _SEMANTIC_K = 8
 # Cosine distance (1 - cosine similarity) beyond which a section is not about the question, by
 # embedding model. Query-to-section distances from embed-v4.0 sit near 0.55-0.65 for relevant
 # and unrelated text alike, so 0.7 only drops clear misses; whether the evidence answers is the
-# composer's call. gemini-embedding-2 (512-d, task-prefixed queries) puts the eight nearest
-# sections of every public question at 0.10-0.35, so 0.4 likewise drops only clear misses.
+# composer's call. gemini-embedding-2 (1,536-d whole sections, task-prefixed queries) puts the
+# eight nearest sections of every public question at 0.13-0.39, so 0.4 likewise drops only clear
+# misses.
 _MAX_SEMANTIC_DISTANCE = {"embed-v4.0": 0.7, "gemini-embedding-2": 0.4}
 _DEFAULT_SEMANTIC_DISTANCE = 0.7
 _MAX_PASSAGES = 8
