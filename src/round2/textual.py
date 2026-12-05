@@ -1,8 +1,9 @@
 # Text tools: questions whose answer is in article prose or in the LA 2028 source records. The
-# graph gathers the evidence (an event's own sections, passages elsewhere that mention a name,
-# the records linked to an event); one LLM call writes the answer from that evidence alone; a
-# validator then keeps only citations that were in the evidence and rejects answers whose
-# numbers appear nowhere in it.
+# graph gathers the evidence (an event's own sections, sections anywhere that BM25 or the vector
+# index finds, the records linked to an event); one LLM call writes the answer from that evidence
+# alone, and may first ask once to read the section before or after a passage; a validator then
+# keeps only citations that were in the evidence and rejects answers whose numbers appear nowhere
+# in it.
 from __future__ import annotations
 
 import re
@@ -15,7 +16,7 @@ from typing import Any
 from rank_bm25 import BM25Plus
 
 from src.round2.plan import Args
-from src.round2.text import fold
+from src.round2.text import NOTICE, fold, index_terms
 from src.round2.tools import (
     ANSWERED,
     NOT_IN_CORPUS,
@@ -44,9 +45,14 @@ _DEFAULT_SEMANTIC_DISTANCE = 0.7
 _MAX_PASSAGES = 8
 _MAX_CREDITS = 4
 _MIN_EXCERPT = 300
+# Sections BM25 returns per search, best first.
+_BM25_K = 40
+# A source record among the best few text hits sends the question to the source weighing.
+_RECORD_HITS = 3
+# Neighbouring sections the composer may ask to read, and the room each one gets.
+_MAX_READS = 2
+_READ_CHARS = 1_500
 _WORD = re.compile(r"[a-z0-9]+")
-# Every LA 2028 article opens with the same synthetic-document notice; it carries no facts.
-_NOTICE = re.compile(r"\[Synthetic document:[^\]]*\]\s*")
 _RESULTS_HEADING = "Results table"
 _NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
 _STOP = frozenset(
@@ -62,9 +68,12 @@ class Evidence:
     text: str
     # The document kind (event, film, record, ...) when the evidence came from a text search.
     kind: str = ""
+    # The graph section it came from ("doc#s3"); the composer may ask for its neighbours.
+    section: str = ""
 
-    def render(self) -> str:
-        return f"[{self.doc_id}] {self.label}\n{self.text}"
+    def render(self, number: int | None = None) -> str:
+        head = f"[{self.doc_id}]" if number is None else f"({number}) [{self.doc_id}]"
+        return f"{head} {self.label}\n{self.text}"
 
 
 def terms_of(*texts: str | None) -> list[str]:
@@ -119,54 +128,51 @@ _COMPOSE_SCHEMA: dict[str, Any] = {
     },
     "required": ["asked", "status", "answer", "citations", "explanation"],
 }
+# The same contract with the one-time request to read neighbouring sections, asked for first.
+_READ_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "read": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "passage": {"type": "integer"},
+                    "side": {"type": "string", "enum": ["next", "prev"]},
+                },
+                "required": ["passage", "side"],
+            },
+        },
+        **_COMPOSE_SCHEMA["properties"],
+    },
+    "required": ["read", *_COMPOSE_SCHEMA["required"]],
+}
 
-_RULES = """Answer the question from the evidence below and nothing else. Your own knowledge of
-the real world does not count: if the evidence does not state it, it is not known.
+_RULES = (
+    "Answer the question from the evidence only. Your own knowledge does not count: what the evidence does not state is not known.\n"
+    "Return JSON:\n"
+    "- asked: each separate thing the question asks for, and whether the evidence settles it. A value (a time, number, name, what happened, what is confirmed) is established only when the evidence states it; unknown, unverified, unrecorded or only claimed is not established. A verdict (yes or no, whether a source is right, whether one record supersedes another, why two sources differ) is established when the evidence lets you decide it, including when the answer is no.\n"
+    "- status: answered when the evidence answers everything asked; partial when it answers part and the rest is not established; not_in_corpus when it establishes nothing asked. A specific value asked for (a number, duration, name or time) that the evidence does not establish makes it not_in_corpus even if you can say why it is unknown: give that reason in explanation. A yes/no or why question the evidence lets you reason about is answered.\n"
+    "- answer: the facts asked for in at most three sentences, with names, numbers and times exactly as the evidence gives them. For a yes/no or which-source-is-right question: the verdict first, then what the deciding evidence says (which source, what time), then why the others differ. Say what is missing when partial. null when not_in_corpus.\n"
+    "- citations: the [ids] of every evidence item the answer relies on or discusses (each record compared or dismissed included), and no others.\n"
+    "- explanation: one sentence on which evidence decided it.\n"
+)
 
-Return JSON:
-- asked: each separate thing the question asks for, and whether the evidence settles it.
-  A fact or value (a time, a number, a name, what happened, what is confirmed) is established
-  only when the evidence states it; when the evidence shows it is unknown, unverified, not
-  recorded or only claimed, it is not established. A verdict (yes or no, whether a source is
-  right, whether one record supersedes another, why two sources differ) is established when
-  the evidence lets you decide it, including when the answer is no.
-- status: "answered" when the evidence answers everything asked; "partial" when it answers part
-  of what is asked and the rest is not established; "not_in_corpus" when the evidence does not
-  establish what is asked. When the question asks for a specific value (a number, a duration, a
-  name, a time) that the evidence does not establish, the status is not_in_corpus even if you
-  can say why it is unknown; put that reason in explanation. A yes/no or why question that the
-  evidence lets you reason about is answered.
-- answer: the facts asked for in at most three sentences, names, numbers and times exactly as
-  the evidence gives them. For a yes/no or which-source-is-right question: the verdict first,
-  then what the deciding evidence says (which source, what time), then why the others differ.
-  Say clearly what is missing when partial. null when not_in_corpus.
-- citations: the [ids] of every evidence item your answer relies on or discusses (including
-  each record you compare or dismiss), and no others.
-- explanation: one sentence on which evidence decided it.
-"""
+# Offered when the evidence comes from graph sections: one bounded request, then a final answer.
+_READ_RULE = "- read: when a numbered passage stops before what is asked and the section right after (next) or before (prev) it in its article likely holds it, ask for that section as {passage, side}, at most two; otherwise []. The sections asked for are added and you answer again.\n"
 
-_SOURCE_RULES = """The evidence includes LA 2028 source records: each shows its issuer, how final
-it says it is, an authority score, when it was published and, when known, the time its data
-describes and when a decision took effect (local time and UTC).
-- Trust the most authoritative record: a signed, certified or binding decision outranks a
-  provisional display, a draft, a projection, an unverified personal account or a copy.
-- A later publication does not supersede an earlier official decision when it repeats older or
-  provisional data; say what it repeats.
-- When the question asks what was true at a time, use only what was issued by then.
-- An unverified claim stays a claim: report it as claimed, by whom, never as fact.
-- The absence of a record is not evidence that something did not happen.
-- The event article states the final outcome; records explain how it came about. When the
-  event article and the most authoritative record agree, that is the answer, and a
-  lower-authority record that contradicts them is wrong or out of date: say what it misread
-  or repeats.
-- When the question asks what is confirmed, verified or official and no record confirms it,
-  that part is not established: the status is partial when other parts are answered.
-- Name each claim or record you weigh and who issued it, and give the figures the authoritative
-  records state alongside the ones asked for (for example nations with competitors).
-- Give times as the records state them, with their zone, and say which kind of time it is
-  (effective, published, scheduled, as displayed). Compare times in UTC: two records giving
-  the same UTC moment in different zones agree, even when their local dates differ.
-"""
+_SOURCE_RULES = (
+    "The evidence includes LA 2028 source records, each with its issuer, how final it says it is, an authority score, when it was published and, when known, the time its data describes and when a decision took effect (local time and UTC).\n"
+    "- Trust the most authoritative record: a signed, certified or binding decision outranks a provisional display, a draft, a projection, an unverified personal account or a copy.\n"
+    "- A later publication does not supersede an earlier official decision when it repeats older or provisional data; say what it repeats.\n"
+    "- When the question asks what was true at a time, use only what was issued by then.\n"
+    "- An unverified claim stays a claim: report it as claimed, by whom, never as fact.\n"
+    "- The absence of a record is not evidence that something did not happen.\n"
+    "- The event article states the final outcome; records explain how it came about. When the event article and the most authoritative record agree, that is the answer, and a lower-authority record contradicting them is wrong or out of date: say what it misread or repeats.\n"
+    "- When the question asks what is confirmed, verified or official and no record confirms it, that part is not established: the status is partial when other parts are answered.\n"
+    "- Name each claim or record you weigh and who issued it, and give the figures the authoritative records state alongside the ones asked for (for example nations with competitors).\n"
+    "- Give times as the records state them, with their zone, and say which kind of time it is (effective, published, scheduled, as displayed). Compare times in UTC: two records giving the same UTC moment in different zones agree, even when their local dates differ.\n"
+)
 
 
 def status_from_slots(data: Mapping[str, Any]) -> str:
@@ -242,25 +248,18 @@ def compose(
     gathered: str,
     notes: str = "",
     planned: str = "",
+    reads: bool = True,
 ) -> Outcome:
     if not evidence:
         return nothing(f"{gathered} The graph returned no evidence for this question.")
-    rules = _RULES + (_SOURCE_RULES if sources else "")
-    body = "\n\n".join(item.render() for item in evidence)
-    if notes:
-        body = f"Court notes (computed in code from the records):\n{notes}\n\n{body}"
-    result = tracer.llm(
-        "llm_answer",
-        [
-            {"role": "system", "content": rules},
-            {"role": "user", "content": f"Evidence:\n{body}\n\nQuestion: {question}"},
-        ],
-        model=model,
-        schema=_COMPOSE_SCHEMA,
-        max_tokens=400,
-    )
+    readable = reads and any(item.section for item in evidence)
+    data = _ask(tracer, question, evidence, model, sources, notes, readable)
+    if readable:
+        widened = _read_neighbours(tracer, data, evidence, planned)
+        if widened:
+            evidence = widened
+            data = _ask(tracer, question, evidence, model, sources, notes, False)
     started = time.perf_counter()
-    data = result.data if isinstance(result.data, Mapping) else {}
     status = status_from_slots(data)
     answer = data.get("answer") if isinstance(data.get("answer"), str) else None
     known = {item.doc_id for item in evidence}
@@ -289,22 +288,101 @@ def compose(
     return Outcome(str(status), answer, tuple(sorted(set(cited))), explanation)
 
 
+def _ask(
+    tracer: Tracer,
+    question: str,
+    evidence: Sequence[Evidence],
+    model: str,
+    sources: bool,
+    notes: str,
+    readable: bool,
+) -> Mapping[str, Any]:
+    rules = _RULES + (_READ_RULE if readable else "") + (_SOURCE_RULES if sources else "")
+    body = "\n\n".join(item.render(number) for number, item in enumerate(evidence, 1))
+    if notes:
+        body = f"Court notes (computed in code from the records):\n{notes}\n\n{body}"
+    result = tracer.llm(
+        "llm_answer",
+        [
+            {"role": "system", "content": rules},
+            {"role": "user", "content": f"Evidence:\n{body}\n\nQuestion: {question}"},
+        ],
+        model=model,
+        schema=_READ_SCHEMA if readable else _COMPOSE_SCHEMA,
+        max_tokens=400,
+    )
+    return result.data if isinstance(result.data, Mapping) else {}
+
+
+def _read_requests(data: Mapping[str, Any], evidence: Sequence[Evidence]) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
+    for request in data.get("read") or []:
+        if not isinstance(request, Mapping):
+            continue
+        number, side = request.get("passage"), request.get("side")
+        if not isinstance(number, int) or not 1 <= number <= len(evidence):
+            continue
+        if side in ("next", "prev") and evidence[number - 1].section:
+            out.append((number - 1, str(side)))
+    return list(dict.fromkeys(out))[:_MAX_READS]
+
+
+def _read_neighbours(
+    tracer: Tracer, data: Mapping[str, Any], evidence: Sequence[Evidence], planned: str
+) -> list[Evidence]:
+    # The composer's one tool call: the section after or before a passage in its article, one
+    # NEXT_SECTION hop in the graph, placed beside that passage. Empty when nothing new is read.
+    requests = _read_requests(data, evidence)
+    seen = {item.section for item in evidence if item.section}
+    terms = terms_of(planned)
+    before: dict[int, list[Evidence]] = {}
+    after: dict[int, list[Evidence]] = {}
+    for side in ("prev", "next"):
+        wanted = [index for index, asked in requests if asked == side]
+        if not wanted:
+            continue
+        sections = sorted({evidence[index].section for index in wanted})
+        printed = tracer.graph(
+            f"read_{side}", "neighbor_sections", {"section_ids": sections, "side": side}
+        )
+        found = {str(row["from_id"]): row for row in printed[0]["neighbors"]}
+        for index in wanted:
+            row = found.get(evidence[index].section)
+            if row is None:
+                continue
+            item = _row_evidence(row)
+            if item.section in seen or not item.text:
+                continue
+            seen.add(item.section)
+            text = excerpt(item.text, terms, _READ_CHARS)
+            target = before if side == "prev" else after
+            target.setdefault(index, []).append(
+                Evidence(item.doc_id, item.label, text, item.kind, item.section)
+            )
+    if not before and not after:
+        return []
+    out: list[Evidence] = []
+    for index, item in enumerate(evidence):
+        out += before.get(index, []) + [item] + after.get(index, [])
+    return out
+
+
 def _section_evidence(
     events: Mapping[str, EventRow], sections: Iterable[Mapping[str, Any]]
 ) -> list[Evidence]:
     out = []
     for row in sorted(sections, key=lambda row: (str(row["doc_id"]), int(row["position"]))):
         event = events.get(str(row["doc_id"]))
-        title = (
-            f"{event.sport} {event.year} {event.season} – {event.name}" if event else row["doc_id"]
-        )
+        doc_id = str(row["doc_id"])
+        title = f"{event.sport} {event.year} {event.season} - {event.name}" if event else doc_id
         heading = str(row["heading"]) or "Introduction"
         # The results table is already given row by row in the event's facts.
         if heading == _RESULTS_HEADING:
             continue
-        text = _NOTICE.sub("", str(row["body"])).strip()
+        text = NOTICE.sub("", str(row["body"])).strip()
         if text:
-            out.append(Evidence(str(row["doc_id"]), f"{title} – {heading}", text))
+            section = f"{doc_id}#s{int(row['position'])}"
+            out.append(Evidence(doc_id, f"{title} | {heading}", text, section=section))
     return out
 
 
@@ -336,62 +414,54 @@ def _facts_evidence(
         ]
         text = ". ".join(fact for fact in facts if fact)
         if text:
-            label = f"{event.sport} {event.year} {event.season} – {event.name} – infobox"
+            label = f"{event.sport} {event.year} {event.season} - {event.name} | infobox"
             out.append(Evidence(event_id, label, text))
     return out
 
 
-def _passages(tracer: Tracer, needle: str) -> list[Evidence]:
-    printed = tracer.graph("passages", "passages", {"needle": needle, "k": 40})
-    return [
-        Evidence(
-            str(row["doc_id"]),
-            f"{row['title']} – {row['heading'] or 'Introduction'}",
-            str(row["body"]).strip(),
-            str(row["kind"]),
-        )
-        for row in printed[1]["passages"]
-        if str(row["body"]).strip()
-    ]
+def _row_evidence(row: Mapping[str, Any]) -> Evidence:
+    # A section row of bm25_sections, similar_sections or neighbor_sections.
+    doc_id = str(row["doc_id"])
+    label = f"{row['title']} | {row['heading'] or 'Introduction'}"
+    section = f"{doc_id}#s{int(row['position'])}"
+    return Evidence(doc_id, label, str(row["body"]).strip(), str(row["kind"]), section)
 
 
-def _needles(mention: str) -> list[str]:
-    # The full phrase first, then its most distinctive word ("Aleksandr Romankov" may be written
-    # "Alexander Romankov" elsewhere).
-    folded = fold(mention)
-    words = sorted((word for word in folded.split() if len(word) > 3), key=len, reverse=True)
-    return [folded] + ([words[0]] if words and words[0] != folded else [])
+def _bm25(tracer: Tracer, *texts: str | None) -> list[Evidence]:
+    # Corpus-wide BM25 through the graph's word index, best first. The words are indexed the
+    # way the sections were (folded, common words left out), so accents and dashes never block
+    # a match, and a rare name outweighs a common word.
+    words = sorted(set(index_terms(" ".join(text for text in texts if text))))
+    if not words:
+        return []
+    printed = tracer.graph("bm25_sections", "bm25_sections", {"words": words, "k": _BM25_K})
+    return [_row_evidence(row) for row in printed[1]["passages"] if str(row["body"]).strip()]
 
 
-def _mentions(tracer: Tracer, *mentions: str | None) -> list[Evidence]:
-    # Each mention is tried as a phrase, then by its most distinctive word; the first needle
-    # that finds passages wins for that mention, and the mentions' passages are merged.
-    found: list[Evidence] = []
-    for mention in dict.fromkeys(m for m in mentions if m):
-        for needle in _needles(mention):
-            hits = _passages(tracer, needle)
-            if hits:
-                found += [item for item in hits if item not in found]
-                break
-    return found
+def distinct(evidence: Iterable[Evidence]) -> list[Evidence]:
+    # One copy of each section and of each text: many event articles repeat a paragraph word
+    # for word, and the same section can arrive by BM25, by vector and from its article.
+    seen: set[str] = set()
+    out: list[Evidence] = []
+    for item in evidence:
+        keys = {item.text, item.section} - {""}
+        if keys & seen:
+            continue
+        seen |= keys
+        out.append(item)
+    return out
 
 
 def _similar(tracer: Tracer, text: str) -> list[Evidence]:
-    # Semantic fallback when no section contains the words searched for: the sections nearest
-    # the question by embedding, from TigerGraph's HNSW index. Far matches are dropped, so an
-    # unrelated question still finds nothing.
+    # The semantic side of text search: the sections nearest the question by embedding, from
+    # TigerGraph's HNSW index. Far matches are dropped, so an unrelated question finds nothing.
     vector = tracer.embed("embed_query", text)
     limit = _MAX_SEMANTIC_DISTANCE.get(tracer.embed_model, _DEFAULT_SEMANTIC_DISTANCE)
     printed = tracer.graph(
         "similar_sections", "similar_sections", {"query_vector": vector, "k": _SEMANTIC_K}
     )
     return [
-        Evidence(
-            str(row["doc_id"]),
-            f"{row['title']} – {row['heading'] or 'Introduction'}",
-            str(row["body"]).strip(),
-            str(row["kind"]),
-        )
+        _row_evidence(row)
         for row in printed[0]["passages"]
         if float(row["distance"]) <= limit and str(row["body"]).strip()
     ]
@@ -423,11 +493,11 @@ def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outc
         evidence += _section_evidence(events, printed[3]["sections"])
         gathered.append(f"read the {editions[0].name} article from TigerGraph")
     if args.mention:
-        found = [item for item in _mentions(tracer, args.mention) if item not in evidence]
+        found = _bm25(tracer, args.mention)
         evidence += found
-        gathered.append(f"found {len(found)} passages mentioning {args.mention}")
+        gathered.append(f"BM25 ranked {len(found)} sections for {args.mention}")
     terms = terms_of(args.focus, args.mention, args.event)
-    chosen = within_budget(rank(evidence, terms, _MAX_PASSAGES))
+    chosen = within_budget(rank(distinct(evidence), terms, _MAX_PASSAGES))
     summary = ("Graph search: " + "; ".join(gathered) + ".") if gathered else ""
     return compose(
         tracer,
@@ -441,13 +511,13 @@ def explain_event(tracer: Tracer, args: Args, question: str, model: str) -> Outc
 
 
 def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcome:
-    # Hybrid retrieval: sections that literally mention what the planner named (ranked with
-    # BM25) and the sections nearest the question by embedding (TigerGraph HNSW), fused with
-    # reciprocal rank fusion. Literal hits find names; vectors find paraphrases.
+    # Hybrid retrieval: corpus-wide BM25 over the graph's word index for what the planner named,
+    # and the sections nearest the question by embedding (TigerGraph HNSW), fused with
+    # reciprocal rank fusion. Words find names; vectors find paraphrases.
     mention = args.mention or args.film or args.athlete or args.person or args.event
-    found = _mentions(tracer, mention, args.focus) if mention or args.focus else []
+    found = _bm25(tracer, mention, args.focus)
     mention = mention or args.focus or "the question"
-    records = sorted({item.doc_id for item in found if item.kind == "record"})
+    records = sorted({item.doc_id for item in found[:_RECORD_HITS] if item.kind == "record"})
     if records:
         # Text hits on LA 2028 source records: follow their ABOUT edges to the whole evidence
         # pack of the events they concern, so the answer can weigh every source.
@@ -459,15 +529,16 @@ def search_text(tracer: Tracer, args: Args, question: str, model: str) -> Outcom
             subject=f"{len(records)} records mentioning {mention}",
             args=args,
         )
-    literal = rank(found, terms_of(args.focus, mention), _MAX_PASSAGES)
+    literal = found[:_MAX_PASSAGES]
     similar = [item for item in _similar(tracer, question) if item.kind != "record"]
-    fused = fuse(literal, similar)[:_MAX_PASSAGES]
+    fused = distinct(fuse(literal, similar))[:_MAX_PASSAGES]
     if not fused:
         return nothing(f"No passage in the corpus mentions {mention} or is close to the question.")
     credits = _film_credits(tracer, fused)
     summary = (
-        f"Graph search: {len(found)} passages mention {mention}; {len(similar)} sections are "
-        "nearest the question by embedding (TigerGraph HNSW); fused by reciprocal rank"
+        f"Graph search: BM25 over the word index ranked {len(found)} sections for {mention}; "
+        f"{len(similar)} sections are nearest the question by embedding (TigerGraph HNSW); "
+        "fused by reciprocal rank"
         + (f"; credits of {len(credits)} films read from their Film vertices." if credits else ".")
     )
     terms = terms_of(args.focus, mention)
@@ -492,7 +563,7 @@ def _film_credits(tracer: Tracer, evidence: Sequence[Evidence]) -> list[Evidence
     detail = tracer.graph("film_detail", "film_detail", {"film_ids": film_ids[:_MAX_CREDITS]})
     found = {str(row["v_id"]): row["attributes"] for row in detail[0]["films"]}
     return [
-        Evidence(film_id, f"{found[film_id]['title']} – Infobox credits", found[film_id]["credits"])
+        Evidence(film_id, f"{found[film_id]['title']} | infobox credits", found[film_id]["credits"])
         for film_id in film_ids
         if film_id in found and found[film_id].get("credits")
     ]
@@ -506,7 +577,7 @@ def excerpt(text: str, terms: Sequence[str], limit: int) -> str:
     hits = [lowered.find(term) for term in terms if len(term) > 3]
     first = min((hit for hit in hits if hit >= 0), default=0)
     start = max(0, min(first - limit // 4, len(text) - limit))
-    return ("…" if start else "") + text[start : start + limit].strip() + "…"
+    return ("..." if start else "") + text[start : start + limit].strip() + "..."
 
 
 def share_budget(evidence: Sequence[Evidence], terms: Sequence[str], limit: int) -> list[Evidence]:
@@ -519,7 +590,7 @@ def share_budget(evidence: Sequence[Evidence], terms: Sequence[str], limit: int)
         share = remaining // (len(kept) - index)
         overhead = len(item.render()) - len(item.text)
         text = excerpt(item.text, terms, max(share - overhead, _MIN_EXCERPT))
-        shared.append(Evidence(item.doc_id, item.label, text, item.kind))
+        shared.append(Evidence(item.doc_id, item.label, text, item.kind, item.section))
         remaining -= len(text) + overhead
     order = {(item.doc_id, item.label): index for index, item in enumerate(kept)}
     return sorted(shared, key=lambda item: order[(item.doc_id, item.label)])

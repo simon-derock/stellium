@@ -1,0 +1,14 @@
+# Reading order: the section after (side "next") or before (side "prev") each given section in
+# its document, one NEXT_SECTION hop, with the document it belongs to.
+CREATE OR REPLACE QUERY neighbor_sections(SET<STRING> section_ids, STRING side = "next") FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<STRING from_id, STRING doc_id, STRING title, STRING kind, INT position, STRING heading, STRING body> Neighbor;
+  ListAccum<Neighbor> @@neighbors;
+  start = to_vertex_set(section_ids, "Section");
+  ahead = SELECT n FROM start:s -(NEXT_SECTION>)- Section:n -(reverse_HAS_SECTION>)- Document:d
+          WHERE side == "next"
+          ACCUM @@neighbors += Neighbor(s.section_id, d.doc_id, d.title, d.kind, n.position, n.heading, n.body);
+  behind = SELECT n FROM start:s -(reverse_NEXT_SECTION>)- Section:n -(reverse_HAS_SECTION>)- Document:d
+           WHERE side == "prev"
+           ACCUM @@neighbors += Neighbor(s.section_id, d.doc_id, d.title, d.kind, n.position, n.heading, n.body);
+  PRINT @@neighbors AS neighbors;
+}

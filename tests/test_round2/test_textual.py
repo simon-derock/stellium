@@ -10,6 +10,7 @@ from src.round2.textual import (
     as_of_limit,
     compose,
     court_notes,
+    distinct,
     ground,
     rank,
     search_text,
@@ -208,7 +209,7 @@ def test_text_hits_on_records_hop_to_their_evidence_pack() -> None:
     tracer = _tracer(
         chat,
         {
-            "passages": lambda params: [{"matches": 1}, {"passages": passages}],
+            "bm25_sections": lambda params: [{"matches": 1}, {"passages": passages}],
             "evidence_pack": pack,
         },
     )
@@ -299,7 +300,7 @@ def test_search_text_fuses_literal_hits_with_nearest_sections() -> None:
         _passage("D7", "Far away and unrelated.", 0.92),
     ]
     queries = {
-        "passages": lambda params: [{"matches": 1}, {"passages": literal}],
+        "bm25_sections": lambda params: [{"matches": 1}, {"passages": literal}],
         "similar_sections": lambda params: [{"passages": nearest}],
         "film_detail": lambda params: [{"films": []}, {"directed": []}],
     }
@@ -314,7 +315,7 @@ def test_search_text_fuses_literal_hits_with_nearest_sections() -> None:
     assert chat.embedded == ["Who wrote for a rock magazine?"]
     tools = [step.tool for step in tracer.steps]
     assert tools == [
-        "passages",
+        "bm25_sections",
         "embed_query",
         "similar_sections",
         "film_detail",
@@ -327,7 +328,7 @@ def test_search_text_fuses_literal_hits_with_nearest_sections() -> None:
 
 def test_search_text_with_nothing_near_says_so_without_composing() -> None:
     queries = {
-        "passages": lambda params: [{"matches": 0}, {"passages": []}],
+        "bm25_sections": lambda params: [{"matches": 0}, {"passages": []}],
         "similar_sections": lambda params: [{"passages": [_passage("D7", "Unrelated.", 0.95)]}],
     }
     chat = FakeChat()
@@ -349,7 +350,7 @@ def test_search_text_reads_credits_of_films_it_lands_on() -> None:
     nearest[0]["kind"] = "film"
     film = {"v_id": "F1", "attributes": {"title": "Groundhog Day", "credits": "Music by: Fenton."}}
     queries = {
-        "passages": lambda params: [{"matches": 0}, {"passages": []}],
+        "bm25_sections": lambda params: [{"matches": 0}, {"passages": []}],
         "similar_sections": lambda params: [{"passages": nearest}],
         "film_detail": lambda params: [{"films": [film]}, {"directed": []}],
     }
@@ -359,5 +360,67 @@ def test_search_text_reads_credits_of_films_it_lands_on() -> None:
         tracer, Args(mention="weatherman"), "Who scored the weatherman film?", "m"
     )
     assert outcome.answer == "George Fenton"
-    assert "Groundhog Day – Infobox credits\nMusic by: Fenton." in chat.sent[0][-1]["content"]
+    assert "Groundhog Day | infobox credits\nMusic by: Fenton." in chat.sent[0][-1]["content"]
     assert "film_detail" in [step.tool for step in tracer.steps]
+
+
+def test_search_text_queries_the_word_index_with_folded_words() -> None:
+    seen: list[Mapping[str, Any]] = []
+
+    def bm25(params: Mapping[str, Any]) -> list[Any]:
+        seen.append(params)
+        return [{"matches": 0}, {"passages": []}]
+
+    queries = {
+        "bm25_sections": bm25,
+        "similar_sections": lambda params: [{"passages": []}],
+    }
+    search_text(_tracer(FakeChat(), queries), Args(mention="Áron Szilágyi"), "Who?", "m")
+    assert seen[0]["words"] == ["aron", "szilagyi"]
+
+
+def test_distinct_keeps_one_copy_of_each_section_and_text() -> None:
+    first = Evidence("D1", "A | Final", "Same paragraph.", "event", "D1#s2")
+    again = Evidence("D1", "Event A | Final", "Other text.", "event", "D1#s2")
+    copy = Evidence("D2", "B | Final", "Same paragraph.", "event", "D2#s2")
+    other = Evidence("D3", "C | Final", "Different.", "event", "D3#s1")
+    assert distinct([first, again, copy, other]) == [first, other]
+
+
+def _neighbour(side: str) -> Callable[[Mapping[str, Any]], list[Any]]:
+    def reply(params: Mapping[str, Any]) -> list[Any]:
+        assert params == {"section_ids": ["D1#s3"], "side": side}
+        row = {
+            "from_id": "D1#s3",
+            "doc_id": "D1",
+            "title": "Cocoon",
+            "kind": "film",
+            "position": 4,
+            "heading": "Release",
+            "body": "It opened on 21 June 1985.",
+        }
+        return [{"neighbors": [row]}]
+
+    return reply
+
+
+def test_compose_reads_the_next_section_once_when_asked() -> None:
+    passage = Evidence("D1", "Cocoon | Production", "Filming ended in May.", "film", "D1#s3")
+    first = {**_reply(None, [], False), "read": [{"passage": 1, "side": "next"}]}
+    chat = FakeChat(first, _reply("21 June 1985", ["D1"], True))
+    tracer = _tracer(chat, {"neighbor_sections": _neighbour("next")})
+    outcome = compose(tracer, "When did it open?", [passage], model="m", sources=False, gathered="")
+    assert (outcome.answer, outcome.citations) == ("21 June 1985", ("D1",))
+    assert "- read:" in chat.sent[0][0]["content"] and "- read:" not in chat.sent[1][0]["content"]
+    second = chat.sent[1][-1]["content"]
+    assert second.index("(1) [D1] Cocoon | Production") < second.index("(2) [D1] Cocoon | Release")
+    tools = [step.tool for step in tracer.steps]
+    assert tools == ["llm_answer", "read_next", "llm_answer", "validate"]
+
+
+def test_compose_without_sections_or_reads_offers_no_read() -> None:
+    chat = FakeChat(_reply("Daniel Hanley", ["D1"], True), _reply("Daniel Hanley", ["D1"], True))
+    compose(_tracer(chat), "Editor?", _EVIDENCE, model="m", sources=False, gathered="")
+    passage = Evidence("D1", "Cocoon | Production", "Edited by Daniel Hanley.", "film", "D1#s3")
+    compose(_tracer(chat), "Editor?", [passage], model="m", sources=False, gathered="", reads=False)
+    assert all("- read:" not in sent[0]["content"] for sent in chat.sent)

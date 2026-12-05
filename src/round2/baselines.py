@@ -33,6 +33,7 @@ from src.round2.textual import (
     _facts_evidence,
     _film_credits,
     _record_evidence,
+    _row_evidence,
     compose,
     court_notes,
     share_budget,
@@ -52,16 +53,7 @@ def seeds(tracer: Tracer, question: str) -> list[Evidence]:
     # Plain top-k dense retrieval: no distance cut-off, no keyword search, no reranking.
     vector = tracer.embed("embed_query", question)
     printed = tracer.graph("similar_sections", "similar_sections", {"query_vector": vector, "k": K})
-    return [
-        Evidence(
-            str(row["doc_id"]),
-            f"{row['title']} – {row['heading'] or 'Introduction'}",
-            str(row["body"]).strip(),
-            str(row["kind"]),
-        )
-        for row in printed[0]["passages"]
-        if str(row["body"]).strip()
-    ]
+    return [_row_evidence(row) for row in printed[0]["passages"] if str(row["body"]).strip()]
 
 
 def rag(tracer: Tracer, question: str, model: str) -> Outcome:
@@ -76,6 +68,7 @@ def rag(tracer: Tracer, question: str, model: str) -> Outcome:
         sources=any(item.kind == "record" for item in found),
         gathered=f"RAG: the {len(found)} sections nearest the question by embedding "
         "(TigerGraph HNSW vector index).",
+        reads=False,
     )
 
 
@@ -86,7 +79,7 @@ def _ordered(found: Sequence[Evidence], kind: str) -> list[str]:
 def _handovers(tracer: Tracer, found: Sequence[Evidence]) -> list[Evidence]:
     # Officeholder pages one hop out: who preceded and succeeded the person the page is about.
     titles = list(
-        dict.fromkeys(item.label.split(" – ")[0] for item in found if item.kind == "officeholder")
+        dict.fromkeys(item.label.split(" | ")[0] for item in found if item.kind == "officeholder")
     )
     out: list[Evidence] = []
     for title in titles[:_MAX_OFFICEHOLDERS]:
@@ -106,7 +99,7 @@ def _handovers(tracer: Tracer, found: Sequence[Evidence]) -> list[Evidence]:
         )
         if lines:
             doc = str(people[0].get("doc_id") or str(rows[0]["term_id"]).split("#")[0])
-            out.append(Evidence(doc, f"{title} – office handovers (graph)", ". ".join(lines)))
+            out.append(Evidence(doc, f"{title} | office handovers (graph)", ". ".join(lines)))
     return out
 
 
@@ -160,6 +153,7 @@ def graphrag(tracer: Tracer, question: str, model: str) -> Outcome:
         sources=bool(records),
         gathered=summary,
         notes=notes,
+        reads=False,
     )
 
 

@@ -1,0 +1,25 @@
+# Corpus-wide BM25 over sections through the graph's word index. The query's words are Word
+# vertices; their reverse HAS_WORD edges reach every section using them (the postings), and each
+# section sums the BM25 weight of the words it holds (k1 1.2, b 0.75). A word's document
+# frequency is its HAS_WORD in-degree. Best k sections first, with their documents.
+CREATE OR REPLACE QUERY bm25_sections(SET<STRING> words, INT k = 40) FOR GRAPH StelliumR2 SYNTAX v2 {
+  TYPEDEF TUPLE<FLOAT score, STRING doc_id, STRING title, STRING kind, INT position, STRING heading, STRING body> Passage;
+  SumAccum<FLOAT> @score;
+  SumAccum<INT> @@length;
+  SumAccum<INT> @@sections;
+  HeapAccum<Passage>(k, score DESC, doc_id ASC, position ASC) @@passages;
+  FLOAT average = 1.0;
+  everything = {Section.*};
+  everything = SELECT s FROM everything:s ACCUM @@length += s.length, @@sections += 1;
+  IF @@sections > 0 THEN
+    average = @@length * 1.0 / @@sections;
+  END;
+  seeds = to_vertex_set(words, "Word");
+  hits = SELECT s FROM seeds:w -(reverse_HAS_WORD>:e)- Section:s
+         ACCUM s.@score += log(1.0 + (@@sections - w.outdegree("reverse_HAS_WORD") + 0.5) / (w.outdegree("reverse_HAS_WORD") + 0.5))
+                           * (e.tf * 2.2) / (e.tf + 1.2 * (0.25 + 0.75 * s.length / average));
+  owners = SELECT d FROM hits:s -(reverse_HAS_SECTION>)- Document:d
+           ACCUM @@passages += Passage(s.@score, d.doc_id, d.title, d.kind, s.position, s.heading, s.body);
+  PRINT hits.size() AS matches;
+  PRINT @@passages AS passages;
+}
