@@ -17,7 +17,7 @@ from src.round2.build import read_records
 from src.round2.clients import open_chat
 from src.round2.corpus import read_corpus
 from src.round2.graphdata import GraphData, build_graph
-from src.round2.llm import model_from_env
+from src.round2.llm import EMBED_DIMENSION, model_from_env
 from src.round2.metrics import models_used, read_answers
 from src.round2.score import llm_judge, score_run
 
@@ -38,8 +38,10 @@ def _json(path: Path) -> Any:
 def _step(step: dict[str, Any]) -> dict[str, Any]:
     kept = {key: step[key] for key in STEP_FIELDS if key in step}
     if isinstance(kept.get("params"), dict) and "query_vector" in kept["params"]:
-        # A 512-float embedding says nothing on a page; its size does.
-        kept["params"] = kept["params"] | {"query_vector": "[512 floats]"}
+        # An embedding's numbers say nothing on a page; its size does.
+        vector = kept["params"]["query_vector"]
+        size = len(vector) if isinstance(vector, list) else EMBED_DIMENSION
+        kept["params"] = kept["params"] | {"query_vector": f"[{size} floats]"}
     for key in ("input_tokens", "output_tokens"):
         if step.get(key):
             kept[key] = step[key]

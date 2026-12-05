@@ -24,7 +24,7 @@ from scripts.eval_stats import (
     mcnemar_exact,
     paired_bootstrap,
 )
-from src.round2.llm import model_from_env
+from src.round2.llm import EMBED_DIMENSION, model_from_env
 from src.round2.metrics import models_used, summarise
 from src.round2.score import accuracy_method, score_run
 
@@ -130,7 +130,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary = {
         "questions": len(gold),
         "llm": f"{' + '.join(sorted(chat_models))}, temperature 0, seed 2028, in all three pipelines",
-        "embeddings": f"{' + '.join(sorted(embed_models))}, 512 dimensions, in all three pipelines",
+        "embeddings": f"{' + '.join(sorted(embed_models))}, {EMBED_DIMENSION:,} dimensions, in all"
+        " three pipelines",
         "judge": judge_model,
         "vector_db": "TigerGraph Community Edition 4.2.6 native vector search (HNSW, cosine)",
         "graph_backend": "TigerGraph Community Edition 4.2.6 (Docker)",
