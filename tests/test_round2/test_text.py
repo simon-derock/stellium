@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.round2.text import fold, is_team_field, split_team_names
+from src.round2.text import fold, index_terms, is_team_field, split_team_names
 
 
 def test_fold_ignores_accents_case_dashes_and_curly_apostrophes() -> None:
@@ -49,3 +49,13 @@ def test_team_fields_in_every_flattened_form(raw: str) -> None:
 )
 def test_single_athletes_are_not_teams(raw: str) -> None:
     assert not is_team_field(raw)
+
+
+def test_index_terms_fold_and_drop_common_words() -> None:
+    assert index_terms("The Men's 4 × 400 m relay of Áron Szilágyi") == [
+        "men",
+        "400",
+        "relay",
+        "aron",
+        "szilagyi",
+    ]

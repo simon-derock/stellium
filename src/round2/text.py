@@ -15,6 +15,16 @@ _GLUED_AND = re.compile(r"(?<=[a-z])and (?=[A-Z])")
 # A personal name rarely has more than four words ("Kirsten van der Kolk"); a crew joined by
 # spaces alone ("Viktor Ahn Semion Elistratov Vladimir Grigorev") has more.
 _MAX_NAME_WORDS = 4
+_TERM = re.compile(r"[a-z0-9]+")
+# Every LA 2028 article opens its body with the same synthetic-document notice; it carries no
+# facts, so sections are stored without it.
+NOTICE = re.compile(r"\[Synthetic document:[^\]]*\]\s*")
+# Words too common to tell sections apart; every other word indexes a section for BM25.
+_COMMON = frozenset(
+    "a an the of in on at to for and or but not was were is are be been being by from with as "
+    "that this these those it its he she they his her their had has have also after before into "
+    "than then there which who whom what when where why how did does do".split()
+)
 
 
 def fold(text: str) -> str:
@@ -24,6 +34,12 @@ def fold(text: str) -> str:
     plain = _APOSTROPHES.sub("'", plain)
     plain = _DASHES.sub(" ", plain).casefold()
     return _SPACES.sub(" ", plain).strip()
+
+
+def index_terms(text: str) -> list[str]:
+    # BM25 terms: folded words of two or more characters, common words left out. The graph's
+    # term index and the text search both use this, so "Szilágyi" finds "szilagyi".
+    return [word for word in _TERM.findall(fold(text)) if len(word) > 1 and word not in _COMMON]
 
 
 def _boundaries(token: str) -> list[int]:
