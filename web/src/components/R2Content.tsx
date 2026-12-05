@@ -441,8 +441,8 @@ const TOOLS: [string, string, string][] = [
   ["athlete_medals", "lookup, athlete_record", "careers from individual medal edges; a lone surname resolves only when unique"],
   ["films_by_director, film_facts", "lookup, films_of, film_detail", "year and money filters, gross-to-budget ratios"],
   ["succession, office_holders", "lookup, succession, office_terms", "predecessor and successor paths walked hop by hop; holders by year"],
-  ["explain_event", "events, event_detail, passages", "the event's own sections plus passages that mention a name, ranked with BM25"],
-  ["search_text", "passages, similar_sections, film_detail", "hybrid retrieval: literal hits and HNSW nearest sections, fused; film credits by graph hop"],
+  ["explain_event", "events, event_detail, bm25_sections, neighbor_sections", "the event's own sections plus sections that name a person, ranked with BM25; the composer may read a neighbouring section"],
+  ["search_text", "bm25_sections, similar_sections, film_detail, neighbor_sections", "hybrid retrieval: BM25 over the graph's word index and HNSW nearest sections, fused; film credits by graph hop; neighbouring sections on request"],
   ["source_records", "events, lookup, evidence_pack", "the event article and every linked record, most authoritative first, with court notes"],
 ];
 

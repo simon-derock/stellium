@@ -18,8 +18,10 @@ function params(value: unknown): string {
 
 function describe(step: R2Step): { thought: string; call: string; input: string; obs: string } {
   if (step.tigergraph) {
+    // read_next / read_prev: the composer asked for the section after or before a passage.
+    const reading = step.tool.startsWith("read_");
     return {
-      thought: "Queried TigerGraph",
+      thought: reading ? `Read the ${step.tool === "read_prev" ? "previous" : "next"} section, as the composer asked` : "Queried TigerGraph",
       call: step.query ?? step.tool,
       input: params(step.params),
       obs: `${step.rows ?? 0} ${step.rows === 1 ? "row" : "rows"} · ${step.ms} ms · 0 tok`,
