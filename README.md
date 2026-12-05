@@ -40,19 +40,19 @@ trust and as of when. STELLIUM treats every question as a set of facts to **prov
 
 | | Public (50) | Hidden (50) | Dev (52, own) |
 |---|---:|---:|---:|
-| Accuracy (fact-level, see method) | **96.8%** | scored by the organisers | **94.5%** |
-| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | | 52 / 52 |
-| Citation precision / recall vs gold documents | 0.93 / 1.00 | | 0.90 / 0.98 |
+| Accuracy (fact-level, see method) | **96.8%** | scored by the organisers | **92.2%** |
+| Status correct (`answered` / `partial` / `not_in_corpus`) | 49 / 50 | | 50 / 52 |
+| Citation precision / recall vs gold documents | 0.92 / 0.98 | | 0.93 / 0.98 |
 | Answers with a TigerGraph step | 50 / 50 | 50 / 50 | 52 / 52 |
-| LLM calls per question | 1.44 | 1.44 | 1.67 |
-| Tokens per question | 4,000 | 4,012 | 4,243 |
-| Latency p50 / p95 | 3.3 s / 13.4 s | 3.8 s / 12.0 s | 6.1 s / 11.0 s |
-| Cost for the set | $0.19 | $0.19 | $0.21 |
+| LLM calls per question | 1.44 | 1.42 | 1.67 |
+| Tokens per question | 3,760 | 3,699 | 4,032 |
+| Latency p50 / p95 | 2.9 s / 6.8 s | 2.8 s / 7.5 s | 6.1 s / 16.0 s |
+| Cost for the set | $0.18 | $0.18 | $0.20 |
 
 Public and hidden are the runs in [`submission/round2/`](submission/round2/)
 ([`metrics.json`](submission/round2/metrics.json)), one after the other with the tagged code:
 `gemini-3.8-flash` plans and composes, `gemini-embedding-2` embeds, and `gemini-4-neon` grades
-public accuracy.
+public accuracy. Dev ran beside the fresh questions, so its latency is not comparable.
 
 **Model.** Since 4 December the agent plans and composes with Google's `gemini-3.8-flash`
 (temperature 0, seed 2028, thinking level low) and embeds with `gemini-embedding-2`, on the
@@ -73,7 +73,8 @@ apart (3.9 points), so `gemini-3.8-flash` was chosen for tying the best accuracy
 tokens and the lowest cost; the Gemini 4 models also count about 75% more input tokens for the
 same prompt. Graded by `command-a-03-2025`, the first submission scored 97.1%: this judge is
 stricter. The comparison runs shared the machine three at a time, so their latencies are left out,
-and they predate the planner fix described under the fresh questions below.
+and they predate the planner fix described under the fresh questions below and the re-chunked
+retrieval.
 
 **Three pipelines, one model.** The same questions through plain RAG (the eight sections
 nearest the question by embedding, one answer call), GraphRAG (the same eight seeds plus a fixed
@@ -86,18 +87,18 @@ how evidence is gathered differs ([`src/round2/baselines.py`](src/round2/baselin
 
 | | RAG | GraphRAG | Agentic GraphRAG |
 |---|---:|---:|---:|
-| Accuracy (95% interval) | **50.3%** (37.4–63.4) | **74.4%** (63.8–84.4) | **96.8%** (91.8–100.0) |
-| Full-credit answers | 21 / 50 | 29 / 50 | 47 / 50 |
-| Status right | 27 / 50 | 45 / 50 | 49 / 50 |
+| Accuracy (95% interval) | **51.4%** (38.9–64.1) | **72.7%** (61.9–82.6) | **96.8%** (91.8–100.0) |
+| Full-credit answers | 19 / 50 | 27 / 50 | 47 / 50 |
+| Status right | 29 / 50 | 44 / 50 | 49 / 50 |
 | Invented answers to `not_in_corpus` questions | 0 | 0 | 0 |
-| Citation precision / recall | 0.74 / 0.67 | 0.76 / 0.72 | 0.93 / 1.00 |
-| Tokens per question | 3,094 | 4,388 | 4,000 |
-| Latency avg (p50 / p95) | 4.5 s (3.9 s / 7.8 s) | 5.1 s (4.5 s / 9.5 s) | 5.0 s (3.3 s / 13.4 s) |
-| LLM calls / TigerGraph queries per question | 2.00 / 1.00 | 2.00 / 2.52 | 1.44 / 1.88 |
-| Cost for the 50 | $0.15 | $0.20 | $0.19 |
+| Citation precision / recall | 0.65 / 0.60 | 0.77 / 0.72 | 0.92 / 0.98 |
+| Tokens per question | 3,113 | 4,406 | 3,760 |
+| Latency avg (p50 / p95) | 3.6 s (3.4 s / 4.9 s) | 4.6 s (4.5 s / 6.3 s) | 4.0 s (2.9 s / 6.8 s) |
+| LLM calls / TigerGraph queries per question | 2.00 / 1.00 | 2.00 / 2.64 | 1.44 / 1.72 |
+| Cost for the 50 | $0.15 | $0.20 | $0.18 |
 
-The graph lifts plain retrieval by +24.1 points (95% interval +14.2 to +34.7), and the agent
-adds +22.4 more over fixed-hop GraphRAG (+12.1 to +33.2); +46.5 points over RAG in all.
+The graph lifts plain retrieval by +21.2 points (95% interval +11.7 to +31.7), and the agent
+adds +24.1 more over fixed-hop GraphRAG (+13.8 to +34.9); +45.4 points over RAG in all.
 Fixed hops cannot count, compare editions or weigh a provisional source against a later ruling;
 the agent's typed tools do that in GSQL and code.
 
@@ -107,13 +108,14 @@ judges run in the live call. Re-running all 50 public questions on the tagged co
 
 | Reproduced | Status | TigerGraph queries (name and parameters, in order) | Citations | Answer text | Accuracy |
 |---|---:|---:|---:|---:|---:|
-| Submitted run vs re-run | 49 / 50 | 49 / 50 | 49 / 50 | 48 / 50 | 96.8% vs 95.8% |
+| Submitted run vs re-run | 50 / 50 | 49 / 50 | 48 / 50 | 47 / 50 | 96.8% vs 97.5% |
 
-Two questions came back different. For one "why" question the planner picked another tool on
-the re-run (`explain_event` instead of `search_text`), found no stated reason there and replied
-`not_in_corpus`; one prose answer was reworded and cited one document fewer. The model runs at
-temperature 0 with a fixed seed, but its calls are not byte-identical: a re-run before the
-planner fix reproduced all 50 answers, and the Cohere system reproduced 44 of 50.
+Every status came back the same. Three prose answers did not: for one "why" question the planner
+chose slightly different search words for the same tool and the answer was reworded, one
+explanation cited another article about the same event, and one source-record answer cited one
+record instead of three. The model runs at temperature 0 with a fixed seed, but its calls are not
+byte-identical: the Gemini code before re-chunking reproduced 49 statuses and 48 answers, and the
+Cohere system 44 answers.
 [`scripts/check_submission.py`](scripts/check_submission.py) checks
 both answer files, the query logs and `metrics.json` against every format rule in the brief.
 
@@ -134,7 +136,10 @@ evidence budget; dev rose from 86.8% to 92.2% with public unchanged. A live test
 then asked "Who composed the music for Gattaca?": a named film goes to `film_facts`, which could
 not read credits, so it now can (dev 92.8%, public 97.1%, both graded by `command-a-03-2025` on
 the Cohere system). On Gemini, after the planner fix below, dev scores 94.5% with all 52 statuses
-right (graded by `gemini-4-neon`).
+right (graded by `gemini-4-neon`). After the re-chunked retrieval below it scores 92.2%: the
+composer now answers "no" to a question asking whether two athletes are siblings, where the key
+expects `not_in_corpus` (the corpus never says either way), and three prose answers lost a few
+points of wording.
 
 **180 fresh questions.** The public and dev questions were used while building, so neither shows
 how STELLIUM does on questions nobody tuned it for.
@@ -142,10 +147,11 @@ how STELLIUM does on questions nobody tuned it for.
 events no public or dev question touches (event winners, medal leaders, distinct gold-winning
 nations, most or fewest nations, competitor counts, and editions the corpus does not hold), with
 every gold answer computed in code from the corpus by
-[`scripts/build_fresh_set.py`](scripts/build_fresh_set.py). The tagged code scores **99.4%**
-(95% interval 98.3–100), with 179 of 180 statuses right and all 30 missing editions answered
-`not_in_corpus`; the one miss asks for the LA 2028 "B-Girls" winner, an event stored without a
-gender. This set caught a Gemini habit that the public questions never showed: the first Gemini
+[`scripts/build_fresh_set.py`](scripts/build_fresh_set.py). The tagged code scores **100%**
+(180 of 180 statuses right, all 30 missing editions answered `not_in_corpus`). The one miss
+before, the LA 2028 "B-Girls" winner, was an event stored without a gender for which the planner
+had set one; it now leaves the gender empty and finds it. This set caught a Gemini habit that the
+public questions never showed: the first Gemini
 run scored 94.4%, because the planner added genders and words the questions never used ("mixed
 Nacra 17", a men's filter for boxing light welterweight), so the event lookup found nothing. The
 planner's rules now set a gender only when the question states one and keep the question's own
@@ -158,8 +164,27 @@ one answer with no TigerGraph step (now a text-search fallback), and the dev-set
 the live test above led to the two credits fixes. The fifth run tested a stricter status rule
 (an item settled only by missing evidence is never established): public status reached 50/50, but
 a re-run of the same code turned a "why" answer into `not_in_corpus`, so the rule was reverted.
-The move to Gemini brought two more runs, each again checked for format only: one at the switch,
-and one after the planner fix above, whose files are the ones in `submission/round2/`.
+The move to Gemini brought three more runs, each again checked for format only: one at the
+switch, one after the planner fix above, and one after the re-chunked retrieval below, whose
+files are the ones in `submission/round2/`.
+
+**Retrieval audit and re-chunking.** A measured audit of the text side found that sections were
+cut at any short line, so 668 table rows ("Rank | Gymnast | Total") became headings and split
+their tables, and 26% of sections were under 100 characters (bare heading chains such as
+"Heat 2"); that only the first 2,000 characters of a section were embedded, leaving 24% of the
+text without a vector; and that keyword search compared accent- and dash-folded search words
+with unfolded text (9 films, such as *Punch-Drunk Love*, could never be found by title), kept the
+first 40 matches in alphabetical order before ranking, and fell back to the longest word of a
+paraphrase ("director" matches 1,977 sections). The fix: table rows are never headings, short
+sections join their neighbours (15,799 sections instead of 24,919), whole sections are embedded at
+1,536 dimensions, BM25 runs inside TigerGraph over a word index, sections link to the next one in
+reading order, and film and office names are matched on folded keys. Measured on the same
+questions: public accuracy and every public status unchanged (96.8%), the fresh questions
+100%, dev 92.2% (94.5% before, see above), tokens per question down 6% (3,760 from 4,000), and
+the run's p95 latency 6.8 s (13.4 s before, partly the provider's day-to-day speed). Larger
+vectors alone did not help: the right article is among the eight nearest sections for 39 of 44
+answerable public questions, against 40 before; the gains are in exact-word search and in names
+that used to fail.
 
 ## Architecture
 
@@ -181,7 +206,8 @@ flowchart LR
 
 31 of the 50 public questions need one LLM call (the plan); the rest need a second one to write
 prose. All graph work runs in installed queries, so answering a question sends query names and
-parameters only (4–25 ms per query on the local server).
+parameters only (median 11 ms per query on the local server; BM25 over the word index 17 ms,
+vector search 51 ms).
 
 ### How documents become graph data
 
@@ -326,9 +352,13 @@ answer; a `not_in_corpus` reply to an answerable question scores 0.
 
 ## Limitations
 
-- Runs are not byte-identical. A full public re-run of the tagged code reproduced 49/50
-  statuses, 49/50 TigerGraph query sequences, 49/50 citation sets and 48/50 answers word for
-  word; the one status change is a "why" question for which the planner picked another tool.
+- Runs are not byte-identical. A full public re-run of the tagged code reproduced 50/50
+  statuses, 49/50 TigerGraph query sequences, 48/50 citation sets and 47/50 answers word for
+  word.
+- The composer's request to read a neighbouring section was never made in the 382 answers the
+  final code produced: within the evidence budget, the text it needed was already there.
+- One dev question asks whether two athletes are siblings; the composer answers "no" where the
+  key expects `not_in_corpus`, because the corpus never says either way.
 - Some dev questions earn partial credit: an event asked by a description instead of its name
   ("two-man 1000 m kayak sprint" for K-2 1000 m), governors asked by term dates or by a later
   office, and the bronze count of the LA 2028 men's sabre.
