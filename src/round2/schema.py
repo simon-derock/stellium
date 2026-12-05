@@ -66,7 +66,12 @@ VERTICES: tuple[VertexType, ...] = (
         "doc_id",
         _attrs("title STRING, kind STRING, synthetic BOOL, url STRING, approx_tokens INT"),
     ),
-    VertexType("Section", "section_id", _attrs("heading STRING, body STRING, position INT")),
+    # length: the section's BM25 word count (title and heading included).
+    VertexType(
+        "Section", "section_id", _attrs("heading STRING, body STRING, position INT, length INT")
+    ),
+    # One vertex per indexed word; its HAS_WORD in-degree is the word's document frequency.
+    VertexType("Word", "word_id", ()),
     VertexType("Games", "games_id", _attrs("year INT, season STRING")),
     VertexType("Sport", "sport_id", _attrs("name STRING")),
     VertexType("EventSeries", "series_id", _attrs("label STRING, sport STRING, season STRING")),
@@ -92,7 +97,7 @@ VERTICES: tuple[VertexType, ...] = (
         "Film",
         "film_id",
         _attrs(
-            "title STRING, year INT, budget_low DOUBLE, budget_high DOUBLE,"
+            "title STRING, title_key STRING, year INT, budget_low DOUBLE, budget_high DOUBLE,"
             " budget_currency STRING, budget_raw STRING, gross_low DOUBLE,"
             " gross_high DOUBLE, gross_currency STRING, gross_raw STRING, credits STRING"
         ),
@@ -104,7 +109,8 @@ VERTICES: tuple[VertexType, ...] = (
         "OfficeTerm",
         "term_id",
         _attrs(
-            "office STRING, office_explicit BOOL, ordinals LIST<STRING>, start_text STRING,"
+            "office STRING, office_key STRING, office_explicit BOOL, ordinals LIST<STRING>,"
+            " start_text STRING,"
             " end_text STRING, start_year INT, end_year INT, predecessor STRING,"
             " successor STRING"
         ),
@@ -127,6 +133,10 @@ _DOCUMENTED = ("Event", "Film", "OfficeTerm", "SourceRecord")
 EDGES: tuple[EdgeType, ...] = (
     EdgeType("DESCRIBED_IN", tuple((kind, "Document") for kind in _DOCUMENTED)),
     EdgeType("HAS_SECTION", (("Document", "Section"),)),
+    # Reading order inside a document: the next section; the reverse edge gives the previous.
+    EdgeType("NEXT_SECTION", (("Section", "Section"),)),
+    # tf: how often the word occurs in the section (the BM25 term frequency).
+    EdgeType("HAS_WORD", (("Section", "Word"),), _attrs("tf INT")),
     EdgeType("AT_GAMES", (("Event", "Games"),)),
     EdgeType("IN_SPORT", (("Event", "Sport"), ("EventSeries", "Sport"))),
     EdgeType("IN_SERIES", (("Event", "EventSeries"),)),
@@ -227,8 +237,8 @@ def schema_change_gsql(graph: str = GRAPH_NAME, job: str = "stellium_r2_schema")
     return out
 
 
-# Section embeddings (Cohere embed-v4.0, 512-d) for the semantic fallback of text search.
-VECTORS: tuple[VectorAttr, ...] = (VectorAttr("Section", "embedding", 512),)
+# Section embeddings (gemini-embedding-2, 1,536-d) for the semantic side of text search.
+VECTORS: tuple[VectorAttr, ...] = (VectorAttr("Section", "embedding", 1536),)
 
 
 def drop_graph_gsql(graph: str = GRAPH_NAME) -> str:

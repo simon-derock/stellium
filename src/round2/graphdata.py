@@ -18,8 +18,8 @@ from src.round2.infobox import split_box
 from src.round2.offices import OfficeTerm, parse_offices
 from src.round2.records import SourceRecord, parse_record
 from src.round2.schema import UNKNOWN_NUMBER, edge_type, vertex_type
-from src.round2.sections import split_sections
-from src.round2.text import fold
+from src.round2.sections import merge_small, split_sections
+from src.round2.text import NOTICE, fold, index_terms
 
 Value = str | int | float | bool | list[str]
 _DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -112,16 +112,26 @@ def _add_document(graph: GraphData, doc: Doc, kind: str) -> None:
         url=doc.url or "",
         approx_tokens=doc.approx_tokens,
     )
-    body = split_box(doc.text)[1]
-    for position, section in enumerate(split_sections(body)):
+    body = NOTICE.sub("", split_box(doc.text)[1])
+    previous: str | None = None
+    for position, section in enumerate(merge_small(split_sections(body))):
+        # BM25 sees the title and heading too, so a film's own article ranks for its title.
+        words = Counter(index_terms(f"{doc.title}\n{section.heading}\n{section.text}"))
         section_id = graph.vertex(
             "Section",
             f"{doc.doc_id}#s{position}",
             heading=section.heading,
             body=section.text,
             position=position,
+            length=sum(words.values()),
         )
         graph.edge("HAS_SECTION", ("Document", doc.doc_id), ("Section", section_id))
+        if previous is not None:
+            graph.edge("NEXT_SECTION", ("Section", previous), ("Section", section_id))
+        previous = section_id
+        for word, count in sorted(words.items()):
+            graph.vertex("Word", word)
+            graph.edge("HAS_WORD", ("Section", section_id), ("Word", word), tf=count)
 
 
 def _add_event(graph: GraphData, event: EventDoc) -> None:
@@ -256,6 +266,7 @@ def _add_film(graph: GraphData, film: Film, people: People) -> None:
         "Film",
         film.doc_id,
         title=film.title,
+        title_key=fold(film.title),
         year=_number(film.year),
         **_money("budget", film.budget),
         **_money("gross", film.gross),
@@ -273,6 +284,7 @@ def _add_term(graph: GraphData, term: OfficeTerm, people: People) -> None:
         "OfficeTerm",
         term_id,
         office=term.office or "",
+        office_key=fold(term.office or ""),
         office_explicit=term.office_explicit,
         ordinals=list(term.ordinals),
         start_text=term.start or "",

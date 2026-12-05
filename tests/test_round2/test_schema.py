@@ -102,5 +102,5 @@ def test_vector_attributes_are_added_by_a_second_job() -> None:
     gsql = schema_change_gsql()
     first, second = gsql.split("CREATE SCHEMA_CHANGE JOB stellium_r2_schema_vectors")
     assert "VECTOR" not in first
-    assert 'ADD VECTOR ATTRIBUTE embedding (DIMENSION=512, METRIC="COSINE");' in second
+    assert 'ADD VECTOR ATTRIBUTE embedding (DIMENSION=1536, METRIC="COSINE");' in second
     assert {v.vertex for v in VECTORS} <= {vertex.name for vertex in VERTICES}

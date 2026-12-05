@@ -265,3 +265,21 @@ def test_named_athletes_overrule_a_wrong_event_choice() -> None:
 def test_records_without_facts_load_with_unknown_reading() -> None:
     record = build_graph(_CORPUS).vertices["SourceRecord"]["SYN-LA28-S001"]
     assert (record["authority"], record["finality"], record["times"]) == (UNKNOWN_NUMBER, "", [])
+
+
+def test_sections_are_linked_in_reading_order_and_indexed_by_word(graph: GraphData) -> None:
+    links = _edges(graph, "NEXT_SECTION")
+    assert ("SYN-LA28-E001#s0", "SYN-LA28-E001#s1", {}) in links
+    words = {
+        target: attrs["tf"] for src, target, attrs in _edges(graph, "HAS_WORD") if src == "Q2#s0"
+    }
+    assert words["splash"] == 1 and "the" not in words
+    section = graph.vertices["Section"]["Q2#s0"]
+    assert section["length"] == sum(int(tf) for tf in words.values())
+    assert set(words) <= set(graph.vertices["Word"])
+
+
+def test_titles_and_offices_keep_folded_keys_for_lookups(graph: GraphData) -> None:
+    assert graph.vertices["Film"]["Q2"]["title_key"] == "splash"
+    offices = [attrs["office_key"] for attrs in graph.vertices["OfficeTerm"].values()]
+    assert all(key == key.casefold() for key in offices) and any(offices)
