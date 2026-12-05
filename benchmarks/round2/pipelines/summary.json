@@ -1,7 +1,7 @@
 {
   "questions": 50,
   "llm": "gemini-3.8-flash, temperature 0, seed 2028, in all three pipelines",
-  "embeddings": "gemini-embedding-2, 512 dimensions, in all three pipelines",
+  "embeddings": "gemini-embedding-2, 1,536 dimensions, in all three pipelines",
   "judge": "gemini-4-neon",
   "vector_db": "TigerGraph Community Edition 4.2.6 native vector search (HNSW, cosine)",
   "graph_backend": "TigerGraph Community Edition 4.2.6 (Docker)",
@@ -10,50 +10,50 @@
     {
       "pipeline": "RAG",
       "answers": "benchmarks/round2/pipelines/rag/answers_public.jsonl",
-      "accuracy_pct": 50.3,
+      "accuracy_pct": 51.4,
       "accuracy_ci95": [
-        37.4,
-        63.4
+        38.9,
+        64.1
       ],
-      "full_credit": 21,
-      "status_correct": 27,
-      "status_kappa": 0.2,
-      "citation_precision": 0.74,
-      "citation_recall": 0.67,
+      "full_credit": 19,
+      "status_correct": 29,
+      "status_kappa": 0.17,
+      "citation_precision": 0.65,
+      "citation_recall": 0.6,
       "invented_answers": 0,
-      "tokens_per_question_avg": 3094.0,
-      "latency_ms_avg": 4548.3,
-      "latency_ms_p50": 3915,
-      "latency_ms_p95": 7798,
+      "tokens_per_question_avg": 3112.8,
+      "latency_ms_avg": 3567.0,
+      "latency_ms_p50": 3424,
+      "latency_ms_p95": 4928,
       "llm_calls_per_question_avg": 2.0,
       "tigergraph_queries_per_question_avg": 1.0,
       "trace_steps_per_question_avg": 4.0,
       "answers_with_tigergraph_step": 50,
-      "cost_usd_total": 0.1463
+      "cost_usd_total": 0.1481
     },
     {
       "pipeline": "GraphRAG",
       "answers": "benchmarks/round2/pipelines/graphrag/answers_public.jsonl",
-      "accuracy_pct": 74.4,
+      "accuracy_pct": 72.7,
       "accuracy_ci95": [
-        63.8,
-        84.4
+        61.9,
+        82.6
       ],
-      "full_credit": 29,
-      "status_correct": 45,
-      "status_kappa": 0.66,
-      "citation_precision": 0.76,
+      "full_credit": 27,
+      "status_correct": 44,
+      "status_kappa": 0.62,
+      "citation_precision": 0.77,
       "citation_recall": 0.72,
       "invented_answers": 0,
-      "tokens_per_question_avg": 4387.8,
-      "latency_ms_avg": 5051.3,
-      "latency_ms_p50": 4532,
-      "latency_ms_p95": 9469,
+      "tokens_per_question_avg": 4406.1,
+      "latency_ms_avg": 4636.6,
+      "latency_ms_p50": 4487,
+      "latency_ms_p95": 6343,
       "llm_calls_per_question_avg": 2.0,
-      "tigergraph_queries_per_question_avg": 2.52,
-      "trace_steps_per_question_avg": 5.52,
+      "tigergraph_queries_per_question_avg": 2.64,
+      "trace_steps_per_question_avg": 5.64,
       "answers_with_tigergraph_step": 50,
-      "cost_usd_total": 0.1998
+      "cost_usd_total": 0.2012
     },
     {
       "pipeline": "Agentic GraphRAG",
@@ -66,47 +66,47 @@
       "full_credit": 47,
       "status_correct": 49,
       "status_kappa": 0.9,
-      "citation_precision": 0.93,
-      "citation_recall": 1.0,
+      "citation_precision": 0.92,
+      "citation_recall": 0.98,
       "invented_answers": 0,
-      "tokens_per_question_avg": 3999.6,
-      "latency_ms_avg": 4991.1,
-      "latency_ms_p50": 3347,
-      "latency_ms_p95": 13447,
+      "tokens_per_question_avg": 3759.6,
+      "latency_ms_avg": 3956.7,
+      "latency_ms_p50": 2900,
+      "latency_ms_p95": 6769,
       "llm_calls_per_question_avg": 1.44,
-      "tigergraph_queries_per_question_avg": 1.88,
-      "trace_steps_per_question_avg": 4.18,
+      "tigergraph_queries_per_question_avg": 1.72,
+      "trace_steps_per_question_avg": 4.02,
       "answers_with_tigergraph_step": 50,
-      "cost_usd_total": 0.1906
+      "cost_usd_total": 0.1772
     }
   ],
   "paired_comparisons": [
     {
       "comparison": "GraphRAG vs RAG",
-      "accuracy_gain_pts": 24.1,
+      "accuracy_gain_pts": 21.2,
       "ci95": [
-        14.2,
-        34.7
+        11.7,
+        31.7
       ],
       "p_bootstrap": 0.0,
       "mcnemar_p": 0.021
     },
     {
       "comparison": "Agentic GraphRAG vs RAG",
-      "accuracy_gain_pts": 46.5,
+      "accuracy_gain_pts": 45.4,
       "ci95": [
-        33.3,
-        59.5
+        32.5,
+        58.0
       ],
       "p_bootstrap": 0.0,
       "mcnemar_p": 0.0
     },
     {
       "comparison": "Agentic GraphRAG vs GraphRAG",
-      "accuracy_gain_pts": 22.4,
+      "accuracy_gain_pts": 24.1,
       "ci95": [
-        12.1,
-        33.2
+        13.8,
+        34.9
       ],
       "p_bootstrap": 0.0,
       "mcnemar_p": 0.0
