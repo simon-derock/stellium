@@ -123,7 +123,7 @@ export function Round2Page() {
             Round 2 asked for an agent that plans its own steps over TigerGraph, weighs sources that contradict each other,
             and says honestly what the corpus cannot establish. This is how STELLIUM does it, and what it scored.
           </p>
-          <p className="mt-5 text-[13.5px] text-[color:var(--faint)]">Philip Simon Derock · 29 November 2026</p>
+          <p className="mt-5 text-[13.5px] text-[color:var(--faint)]">Philip Simon Derock · 5 December 2026</p>
 
           <nav className="r2-toc" aria-label="Sections">
             {SECTIONS.filter(([id]) => (id !== "pipelines" || data?.pipelines) && (id !== "fresh" || data?.fresh)).map(([id, title]) => (
