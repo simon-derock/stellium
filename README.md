@@ -168,9 +168,10 @@ flowchart LR
   Q[question] --> P["Planner<br/>1 LLM call<br/>tool + typed arguments"]
   P --> T{tool}
   T -->|structured| S["Installed GSQL queries<br/>+ code: filter, group,<br/>argmax with ties, distinct,<br/>absence checks"]
-  T -->|text / sources| E["Installed GSQL queries<br/>gather evidence:<br/>article sections, passages,<br/>evidence pack of records"]
+  T -->|text / sources| E["Installed GSQL queries<br/>gather evidence:<br/>article sections, BM25 and<br/>vector hits, evidence pack<br/>of records"]
   E --> N["Court notes (code):<br/>authority order, same UTC<br/>moment, republished data"]
   N --> C["Composer<br/>1 LLM call<br/>asked items + answer"]
+  C -.->|"read next / previous<br/>section (once)"| E
   C --> V["Validator<br/>citations in evidence,<br/>numbers grounded,<br/>status from asked items"]
   S --> A[answer line + live trace]
   V --> A
@@ -194,7 +195,7 @@ proves the live vertex and edge counts equal the counts built in memory before i
 | Films (549) | directors, release year, budget and gross as ranges with currency, and the infobox credits (writers, cast, music, cinematography, editing) as text | `Film`, `Person -DIRECTED→ Film` |
 | Officeholders (73) | numbered term groups, ordinals ("69th and 71st"), inherited offices flagged | `OfficeTerm`, `Person -HELD→ OfficeTerm`, `Person -SUCCEEDED→ Person` |
 | LA 2028 source records (39) | `Source:` and `Published:` lines with zone → UTC | `SourceRecord -PUBLISHED_BY→ Source`, `-ABOUT→ Event`, `-MENTIONS→ Athlete` |
-| Every document (3,530) | sections split at headings | `Document -HAS_SECTION→ Section`, each section with a 512-d `embedding` (HNSW, cosine) |
+| Every document (3,530) | sections split at headings; a table row is never a heading, a section under 200 characters joins its neighbour, a results table stays whole | `Document -HAS_SECTION→ Section -NEXT_SECTION→ Section` (reading order); each section has a 1,536-d `embedding` (HNSW, cosine) and `-HAS_WORD→ Word` edges carrying term frequencies (the BM25 index) |
 
 Source records are read once at build time by one LLM call each (`command-a-03-2025`,
 temperature 0, fixed JSON schema, cached in
@@ -205,11 +206,18 @@ Code then converts times to UTC, computes an authority score (finality first, is
 capped for third parties, never publication time), and checks the event links against the
 athletes the record names. Mentions link only to athletes the event articles already know.
 
-Every section (title, heading and the first 2,000 characters) is embedded once with
-`gemini-embedding-2` at 512 dimensions, a Matryoshka prefix of the full vector, written in
-Google's retrieval form (`title: … | text: …` for sections, `task: search result | query: …` for
-questions), and cached per model by a hash of the text, so a rebuild of the same corpus makes no
-embedding call. The first Round 2 runs used Cohere `embed-v4.0`; both caches are committed.
+Every section (title, heading and its whole text, up to 24,000 characters, which six sections
+exceed) is embedded once with `gemini-embedding-2` at 1,536 dimensions, a Matryoshka prefix of
+the full vector, written in Google's retrieval form (`title: … | text: …` for sections,
+`task: search result | query: …` for questions), and cached by a hash of model, dimension and
+text, so a rebuild of the same corpus makes no embedding call.
+
+BM25 runs inside TigerGraph. Every section's words, folded the way names are (accents, case and
+dashes removed, common words left out), are `Word` vertices joined to the section by `HAS_WORD`
+edges that carry the term frequency. `bm25_sections` starts from the searched words and walks
+their edges to the sections that use them, scoring BM25 (k1 1.2, b 0.75) with each word's
+document frequency read as its in-degree: an index lookup, not a scan, so "Szilágyi" finds
+"Szilagyi" and a rare name outweighs a common word.
 
 The schema is declared once in [`src/round2/schema.py`](src/round2/schema.py) and that one
 declaration renders the GSQL, validates every upserted row and lists the counted types.
@@ -224,8 +232,8 @@ declaration renders the GSQL, validates every upserted row and lists the counted
 | `athlete_medals` | `lookup`, `athlete_record` | careers from individual medal edges; a lone surname resolves only when unique |
 | `films_by_director`, `film_facts` | `lookup`, `films_of`, `film_detail` | year and money filters, including gross-to-budget ratios; a film with no article goes to text search |
 | `succession`, `office_holders` | `lookup`, `succession`, `office_terms` | predecessor/successor paths walked hop by hop, preferring offices the page states; holders by year |
-| `explain_event` | `events`, `event_detail`, `passages` | the event's own sections plus passages elsewhere that mention a name, ranked with BM25 |
-| `search_text` | `passages`, `similar_sections`, `film_detail` | hybrid retrieval: sections that literally mention the name (BM25) and the sections nearest the question in TigerGraph's HNSW vector index, fused by reciprocal rank |
+| `explain_event` | `events`, `event_detail`, `bm25_sections`, `neighbor_sections` | the event's own sections plus sections elsewhere that name a person, ranked with BM25 |
+| `search_text` | `bm25_sections`, `similar_sections`, `film_detail`, `neighbor_sections` | hybrid retrieval: BM25 over the graph's word index and the sections nearest the question in TigerGraph's HNSW vector index, fused by reciprocal rank, one copy of each text |
 | `source_records` | `events`, `lookup`, `evidence_pack` | the event article and every linked record, most authoritative first, an optional as-of cut-off, court notes |
 
 Event matching is strict on gender and every number (`+100 kg` is not `100 kg`, `4 × 100` is
@@ -246,9 +254,11 @@ not `4 × 400`), and loose on wording (`10 m` = `10 metre`, a mountain bike race
    same moment in different zones (18:30 PDT and 01:30 UTC the next day), and records whose data
    copies an earlier record's data (a republished capture is still the provisional capture).
 4. **Compose and validate.** The composer lists each thing the question asks for and whether
-   the evidence establishes it, then answers. Code derives the status from that list, keeps only
-   citations that were in the evidence, and rejects an answer whose numbers appear nowhere in
-   it.
+   the evidence establishes it, then answers. When a numbered passage stops before what is
+   asked, it may instead ask once for the section after or before it (at most two): code
+   follows `NEXT_SECTION` in the graph, places each section beside its passage, and the composer
+   answers again. Code derives the status from the asked list, keeps only citations that were
+   in the evidence, and rejects an answer whose numbers appear nowhere in it.
 
 Every step is written to the trace as it runs. TigerGraph steps carry the query, parameters,
 row count and the same start time as the client's query log entry.
