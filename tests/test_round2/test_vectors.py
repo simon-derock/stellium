@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 from src.round2.graphdata import GraphData
 from src.round2.vectors import (
     MAX_CHARS,
@@ -57,3 +59,13 @@ def test_vector_payloads_put_each_vector_on_its_section() -> None:
             },
         )
     ]
+
+
+def test_cache_drops_vectors_no_current_section_uses(tmp_path: Path) -> None:
+    from src.round2.vectors import load_cache, save_cache
+
+    cache = tmp_path / "v.npz"
+    save_cache(cache, {"stale": np.zeros(2, dtype=np.float16)})
+    texts = section_texts(_graph())
+    embed_sections(texts, FakeChat(), cache_path=cache)
+    assert "stale" not in load_cache(cache) and len(load_cache(cache)) == len(texts)

@@ -79,8 +79,11 @@ def embed_sections(
     progress: Callable[[str], None] | None = None,
 ) -> dict[str, list[float]]:
     cache_path = cache_path or cache_path_for(model)
-    cache = load_cache(cache_path)
     keys = {section_id: text_key(text, model) for section_id, text in texts.items()}
+    # Only vectors of the current sections are kept: entries for other texts or another
+    # dimension would never be read again, and one file holds one dimension.
+    wanted = set(keys.values())
+    cache = {key: vector for key, vector in load_cache(cache_path).items() if key in wanted}
     todo = sorted(
         {keys[sid]: text for sid, text in texts.items() if keys[sid] not in cache}.items()
     )
