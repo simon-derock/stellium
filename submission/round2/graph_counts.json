@@ -7,7 +7,8 @@
   },
   "vertices": {
     "Document": 3530,
-    "Section": 24919,
+    "Section": 15799,
+    "Word": 111985,
     "Games": 23,
     "Sport": 53,
     "EventSeries": 658,
@@ -24,7 +25,9 @@
   },
   "edges": {
     "DESCRIBED_IN": 3578,
-    "HAS_SECTION": 24919,
+    "HAS_SECTION": 15799,
+    "NEXT_SECTION": 12269,
+    "HAS_WORD": 1717603,
     "AT_GAMES": 2750,
     "IN_SPORT": 3408,
     "IN_SERIES": 2750,
@@ -41,8 +44,8 @@
     "MENTIONS": 41
   },
   "totals": {
-    "vertices": 41992,
-    "edges": 59903
+    "vertices": 144857,
+    "edges": 1780655
   },
-  "counted_at": "2026-12-04T16:41:41.975Z"
+  "counted_at": "2026-12-05T03:03:55.548Z"
 }
