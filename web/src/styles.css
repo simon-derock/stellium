@@ -744,3 +744,38 @@ html.paper {
   background-size: 26px 26px, 100% 100%;
 }
 
+
+/* Phones (iPhone widths): the write-up's type opens up, tables fit the screen or stack into rows,
+   long code wraps instead of running off the edge, and the long lists start short. */
+.r2-more { display: none; }
+@media (max-width: 639px) {
+  .prose { font-size: 16px; line-height: 1.65; letter-spacing: 0.003em; }
+  .prose h1 { font-size: 32px; line-height: 1.12; letter-spacing: -0.015em; }
+  .prose h2 { font-size: 23px; letter-spacing: -0.01em; margin: 48px 0 12px; }
+  .prose h3 { letter-spacing: 0.04em; }
+  .lede { font-size: 17.5px; line-height: 1.6; letter-spacing: 0; }
+  .prose pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; padding: 14px; }
+  .prose code { overflow-wrap: anywhere; }
+  .ledger { width: 100%; font-size: 13px; }
+  .ledger th { white-space: normal; font-size: 11.5px; padding: 0 8px 8px 0; vertical-align: bottom; }
+  .ledger td, .ledger td.num { padding: 10px 8px 10px 0; white-space: normal; }
+  .ledger td.mono { font-size: 11.5px; overflow-wrap: anywhere; }
+  .ledger-stack thead { display: none; }
+  .ledger-stack, .ledger-stack tbody, .ledger-stack tr, .ledger-stack td { display: block; width: 100%; }
+  .ledger-stack tr { padding: 14px 0; border-bottom: 1px solid var(--hair); }
+  .ledger-stack td { padding: 2px 0; border: 0; text-align: left; white-space: normal; }
+  .ledger-labelled tr { padding: 4px 0; }
+  .ledger-labelled td { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid color-mix(in oklab, var(--foreground) 6%, transparent); }
+  .ledger-labelled td::before { content: attr(data-label); color: var(--faint); }
+  .r2-tools td:first-child { font-size: 12.5px; font-weight: 600; color: var(--foreground); }
+  .r2-tools td:nth-child(2) { color: var(--faint); }
+  .r2-tools td:nth-child(3) { margin-top: 6px; }
+  .r2-counts { grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .r2-counts .ledger th, .r2-counts .ledger td { padding: 7px 4px 7px 0; }
+  .r2-counts .ledger td.mono { font-size: 10.5px; }
+  .r2-list[data-more="false"] > .r2-answer:nth-child(n + 11) { display: none; }
+  .r2-more { display: block; width: 100%; margin: 14px 0 0; padding: 12px; border-radius: 12px; border: 1px solid var(--hair); background: var(--raise); color: var(--foreground); font-size: 14px; font-weight: 500; }
+  .r2-qid { width: 4.4rem; font-size: 11px; }
+  .r2-question { font-size: 15px; line-height: 1.5; }
+  .r2-toc a { font-size: 13px; padding: 6px 12px; }
+}

@@ -226,7 +226,7 @@ export function Repeat({ data }: { data: R2Data }) {
         the tagged code:
       </p>
       <div className="ledger-wrap">
-        <table className="ledger">
+        <table className="ledger ledger-stack ledger-labelled">
           <thead>
             <tr>
               <th>Status</th>
@@ -238,11 +238,11 @@ export function Repeat({ data }: { data: R2Data }) {
           </thead>
           <tbody>
             <tr>
-              <td>{r.status}</td>
-              <td>{r.graph_queries}</td>
-              <td>{r.citations}</td>
-              <td>{r.answer}</td>
-              <td>
+              <td data-label="Status">{r.status}</td>
+              <td data-label="TigerGraph queries">{r.graph_queries}</td>
+              <td data-label="Citations">{r.citations}</td>
+              <td data-label="Answer text">{r.answer}</td>
+              <td data-label="Accuracy">
                 {data.metrics.public.accuracy_pct}% → {data.rerun.accuracy_pct}%
               </td>
             </tr>
@@ -352,6 +352,8 @@ function Answer({ row, onShow }: { row: R2Answer; onShow?: (row: R2Answer) => vo
 
 export function Answers({ data, onShow }: { data: R2Data; onShow?: (row: R2Answer) => void }) {
   const [filter, setFilter] = useState<Filter>("all");
+  // Phones show the first ten answers until asked for the rest (styles.css); wider screens show all.
+  const [more, setMore] = useState(false);
   const shown = useMemo(() => {
     const rows = data.answers;
     if (filter === "imperfect") return rows.filter((row) => (row.score ?? 0) < 0.99 || !row.status_ok);
@@ -379,9 +381,16 @@ export function Answers({ data, onShow }: { data: R2Data; onShow?: (row: R2Answe
           </button>
         ))}
       </div>
-      {shown.map((row) => (
-        <Answer key={row.qid} row={row} onShow={onShow} />
-      ))}
+      <div className="r2-list" data-more={more ? "true" : "false"}>
+        {shown.map((row) => (
+          <Answer key={row.qid} row={row} onShow={onShow} />
+        ))}
+      </div>
+      {!more && shown.length > 10 && (
+        <button type="button" className="r2-more" onClick={() => setMore(true)}>
+          Show all {shown.length}
+        </button>
+      )}
     </Section>
   );
 }
@@ -451,7 +460,7 @@ export function Tools() {
     <Section id="tools" title="The tools">
       <p>Every tool runs installed GSQL queries; answering a question sends query names and parameters only.</p>
       <div className="ledger-wrap">
-        <table className="ledger">
+        <table className="ledger ledger-stack r2-tools">
           <thead>
             <tr>
               <th>Tool</th>
