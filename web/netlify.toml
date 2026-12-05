@@ -31,9 +31,10 @@
   to = "/index.html"
   status = 200
 
+# The Round 2 write-up is its own page (round2.html), so it opens on paper with no dark flash.
 [[redirects]]
   from = "/round2"
-  to = "/index.html"
+  to = "/round2.html"
   status = 200
 
 # The old Round 1 console address now opens the console.

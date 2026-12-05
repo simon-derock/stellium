@@ -12,5 +12,15 @@ export default defineConfig({
       "/health": "http://127.0.0.1:8000",
     },
   },
-  build: { outDir: "dist", sourcemap: false },
+  // Two pages: the console, and the Round 2 write-up with its paper colours from the first paint.
+  build: {
+    outDir: "dist",
+    sourcemap: false,
+    rollupOptions: {
+      input: {
+        index: "index.html",
+        round2: "round2.html",
+      },
+    },
+  },
 });

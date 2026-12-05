@@ -50,6 +50,19 @@
 main[data-scheme="light"] { color-scheme: light; --shadow: rgba(30, 26, 20, 0.16); }
 main[data-scheme="dark"] { color-scheme: dark; }
 
+/* The Round 2 write-up reads on warm paper: its own ink and a bronze accent dark enough for small
+   text, and every derived token above follows from them. round2.html carries the class from the
+   first paint, so the page never flashes dark. */
+html.paper {
+  --background: #f4efe6;
+  --foreground: #1c1a17;
+  --muted-foreground: #6f6a62;
+  --border: #ddd5c7;
+  --accent: #8a6534;
+  --shadow: rgba(30, 26, 20, 0.16);
+  color-scheme: light;
+}
+
 @layer base {
   * { border-color: var(--border); }
   html, body, #root { height: 100%; }
@@ -470,6 +483,8 @@ main[data-scheme="dark"] { color-scheme: dark; }
         radial-gradient(farthest-side at 100% 50%, var(--edge), transparent) right / 12px 100% no-repeat scroll;
     }
   }
+  /* On paper the covers are the page itself, so neither end of a table shows a band. */
+  html.paper .ledger-wrap { --cover: var(--background); }
   .ledger-wrap::-webkit-scrollbar { display: none; }
   .r2-callout { margin: 22px 0 0; padding: 12px 16px; border-radius: 14px; border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent); font-size: 14px; color: var(--soft); max-width: 44rem; }
   .r2-callout a { color: var(--accent); }

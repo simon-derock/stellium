@@ -9,7 +9,8 @@ const PAGES: Record<string, ComponentType> = {
   "/blog": lazy(() => import("./components/BlogPage").then((m) => ({ default: m.BlogPage }))),
   "/round2": lazy(() => import("./components/Round2Page").then((m) => ({ default: m.Round2Page }))),
 };
-const Page = PAGES[window.location.pathname.replace(/\/$/, "")];
+// /round2 is served from round2.html, so a direct visit to that file name lands on the same page.
+const Page = PAGES[window.location.pathname.replace(/(\.html|\/)$/, "")];
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
