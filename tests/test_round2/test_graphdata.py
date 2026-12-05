@@ -275,11 +275,11 @@ def test_sections_are_linked_in_reading_order_and_indexed_by_word(graph: GraphDa
     }
     assert words["splash"] == 1 and "the" not in words
     section = graph.vertices["Section"]["Q2#s0"]
-    assert section["length"] == sum(int(tf) for tf in words.values())
+    assert section["length"] == sum(int(str(tf)) for tf in words.values())
     assert set(words) <= set(graph.vertices["Word"])
 
 
 def test_titles_and_offices_keep_folded_keys_for_lookups(graph: GraphData) -> None:
     assert graph.vertices["Film"]["Q2"]["title_key"] == "splash"
-    offices = [attrs["office_key"] for attrs in graph.vertices["OfficeTerm"].values()]
+    offices = [str(attrs["office_key"]) for attrs in graph.vertices["OfficeTerm"].values()]
     assert all(key == key.casefold() for key in offices) and any(offices)
