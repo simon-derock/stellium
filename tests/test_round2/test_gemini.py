@@ -73,13 +73,13 @@ def test_chat_sends_the_key_in_a_header_and_counts_thinking_as_output(tmp_path: 
     assert spent_usd(tmp_path / "ledger.jsonl") == pytest.approx(result.cost_usd, abs=1e-6)
 
 
-def test_embed_writes_the_task_into_the_text_and_asks_for_512_dimensions(tmp_path: Path) -> None:
+def test_embed_writes_the_task_into_the_text_and_asks_for_1536_dimensions(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         count = len(json.loads(request.content)["requests"])
         return httpx.Response(
             200,
             json={
-                "embeddings": [{"values": [0.1] * 512} for _ in range(count)],
+                "embeddings": [{"values": [0.1] * 1536} for _ in range(count)],
                 "usageMetadata": {"promptTokenCount": 7 * count},
             },
         )
@@ -89,11 +89,11 @@ def test_embed_writes_the_task_into_the_text_and_asks_for_512_dimensions(tmp_pat
     docs = chat.embed(["Athletics – Final\nThe result stood."] * 150, input_type="search_document")
     first = json.loads(seen[0].content)["requests"][0]
     assert first["content"]["parts"][0]["text"] == "task: search result | query: who won the bronze"
-    assert first["outputDimensionality"] == 512
+    assert first["outputDimensionality"] == 1536
     document = json.loads(seen[1].content)["requests"][0]["content"]["parts"][0]["text"]
     assert document == "title: Athletics – Final | text: The result stood."
     assert [len(json.loads(r.content)["requests"]) for r in seen[1:]] == [100, 50]
-    assert (len(query.vectors[0]), query.input_tokens, len(docs.vectors)) == (512, 7, 150)
+    assert (len(query.vectors[0]), query.input_tokens, len(docs.vectors)) == (1536, 7, 150)
 
 
 def test_no_call_is_made_once_the_ledger_reaches_the_cap(tmp_path: Path) -> None:

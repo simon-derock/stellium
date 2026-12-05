@@ -4,14 +4,20 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.round2.graphdata import GraphData
-from src.round2.vectors import embed_sections, section_texts, text_key, vector_payloads
+from src.round2.vectors import (
+    MAX_CHARS,
+    embed_sections,
+    section_texts,
+    text_key,
+    vector_payloads,
+)
 from tests.test_round2.fakechat import FakeChat
 
 
 def _graph() -> GraphData:
     graph = GraphData()
     graph.vertex("Document", "D1", title="Splash (film)")
-    graph.vertex("Section", "D1#s0", heading="", body="A mermaid story. " * 300, position=0)
+    graph.vertex("Section", "D1#s0", heading="", body="A mermaid story. " * 1_500, position=0)
     graph.vertex("Section", "D1#s1", heading="Cast", body="Tom Hanks", position=1)
     graph.vertex("Section", "D1#s2", heading="Empty", body="  ", position=2)
     return graph
@@ -20,9 +26,9 @@ def _graph() -> GraphData:
 def test_sections_are_embedded_with_title_and_heading_and_capped() -> None:
     texts = section_texts(_graph())
     assert set(texts) == {"D1#s0", "D1#s1"}
-    assert texts["D1#s1"] == "Splash (film) – Cast\nTom Hanks"
-    assert texts["D1#s0"].startswith("Splash (film) – Introduction\n")
-    assert len(texts["D1#s0"]) <= len("Splash (film) – Introduction\n") + 2_000
+    assert texts["D1#s1"] == "Splash (film) - Cast\nTom Hanks"
+    assert texts["D1#s0"].startswith("Splash (film) - Introduction\n")
+    assert len(texts["D1#s0"]) == len("Splash (film) - Introduction\n") + MAX_CHARS
 
 
 def test_cache_spares_the_second_build_and_keys_on_text(tmp_path: Path) -> None:

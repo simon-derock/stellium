@@ -26,10 +26,10 @@ from src.credentials import (
 CHAT_URL = "https://api.cohere.com/v2/chat"
 EMBED_URL = "https://api.cohere.com/v2/embed"
 DEFAULT_MODEL = "command-a-03-2025"
-# embed-v4.0 is trained Matryoshka-style, so a 512-d prefix keeps most of its retrieval quality
-# at half the storage and HNSW cost of the full 1,024-d vector.
 EMBED_MODEL = "embed-v4.0"
-EMBED_DIMENSION = 512
+# Both embedding models are trained Matryoshka-style; 1,536 dimensions keep finer detail than the
+# 512 used before and the vectors still fit the repository (gemini-embedding-2 tops out at 3,072).
+EMBED_DIMENSION = 1536
 SEED = 2028
 # Gemini answers since 4 December 2026: the Cohere trial keys reached their monthly cap, and the
 # organisers gave every team a Gemini key. gemini-3.8-flash tied the best accuracy of the Gemini

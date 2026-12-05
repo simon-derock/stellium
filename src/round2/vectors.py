@@ -1,7 +1,7 @@
-# Section embeddings for the semantic fallback of text search. Every section is embedded once
-# (document title, heading and the first 2,000 characters of its body) and cached by a hash of
-# model, dimension and text, so a rebuild of an unchanged corpus makes no embedding call. The
-# vectors are stored on Section vertices, where TigerGraph's HNSW index serves vectorSearch.
+# Section embeddings for the semantic side of text search. Every section is embedded once
+# (document title, heading and its whole body, up to the model's input limit) and cached by a
+# hash of model, dimension and text, so a rebuild of an unchanged corpus makes no embedding call.
+# The vectors are stored on Section vertices, where TigerGraph's HNSW index serves vectorSearch.
 from __future__ import annotations
 
 import hashlib
@@ -17,13 +17,16 @@ from src.round2.llm import EMBED_DIMENSION, EMBED_MODEL, ChatClient
 from src.round2.schema import VECTORS
 
 CACHE_PATH = Path("data/round2/section_vectors.npz")  # embed-v4.0; other models name theirs
-MAX_CHARS = 2_000
+# gemini-embedding-2 reads 8,192 tokens, about 27,000 characters of this corpus; six sections
+# are longer and are embedded from their start.
+MAX_CHARS = 24_000
 BATCH = 96
 _WORKERS = 2
 _SAVE_EVERY = 20
 # Vectors are sent rounded: 5 decimals change cosine distances by well under 1e-4.
 _DECIMALS = 5
-_MAX_PAYLOAD_ITEMS = 1_000
+# 300 vectors of 1,536 numbers make a request of about 4 MB.
+_MAX_PAYLOAD_ITEMS = 300
 
 
 def section_texts(graph: GraphData) -> dict[str, str]:
@@ -35,7 +38,7 @@ def section_texts(graph: GraphData) -> dict[str, str]:
             continue
         title = titles.get(section_id.split("#", 1)[0], "")
         heading = str(attrs.get("heading", "")) or "Introduction"
-        out[section_id] = f"{title} – {heading}\n{body[:MAX_CHARS]}"
+        out[section_id] = f"{title} - {heading}\n{body[:MAX_CHARS]}"
     return out
 
 
