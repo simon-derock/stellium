@@ -26,57 +26,29 @@ def load_catalog(tracer: Tracer) -> Catalog:
     return Catalog(tuple(sports), tuple(games))
 
 
-_GUIDE = """You plan how to answer a question about an Olympic, film and politics corpus stored in
-a graph. Pick the one tool that answers it and fill its arguments; never answer yourself.
-Set every argument the tool does not use to null.
-
-Arguments:
-- sport: exactly one of the sports listed below (Olympic events are filed under these names; a
-  mountain bike race is Cycling, a figure-skating pair event is Figure skating).
-- season: Summer or Winter. year: a single Games year; years: several Games years asked about.
-  Host cities name Games: Paris 2024, Tokyo 2020, LA 2028 (Summer), Milano Cortina 2026 (Winter).
-- games_after / games_before: for "the Games held immediately after/before YEAR" (or a host
-  city's Games). Never work out that edition's year yourself: the graph knows which Games
-  exist, so set games_before/games_after and leave year and years null.
-- gender: men, women or mixed, only when the question itself says so (men's, women's, mixed,
-  boys, girls). Never infer it from the sport or the event: the graph knows each event's gender.
-- event: the event as the question names it, with its gender and every number ("women's 10
-  metre air pistol", "men's +100 kg", "men's 4 × 400 metres relay"). Keep the question's words
-  and add none, except to give a common name its programme name (a marathon swim is the 10
-  kilometre): the graph's event names are matched against it.
-- noc: three-letter Olympic nation code (Japan JPN, Netherlands NED, Germany GER).
-- colour: gold, silver, bronze, or any (all medals). "won", "titles", "champions" mean gold.
-- attribute: nations or competitors (for counts), venue or dates (for event_fact).
-- extreme: most or fewest. individual_only: true unless team results are asked for.
-- film_filter: {field: year|budget|gross|gross_to_budget, op, value}; "grossed less than twice
-  its budget" is gross_to_budget < 2. answer_shape: single when one item is asked for.
-- paths: for succession, one list per person asked for, each step predecessor or successor,
-  walked from the named person ("whom had that predecessor succeeded" is
-  [predecessor, predecessor]).
-- focus: a few words saying what is asked (cause, venue change, confirmed result).
-- mention: a name or term to search for in article text (a person, a film).
-- as_of: YYYY-MM-DD (and HH:MM if given) only when the question asks what was true at or by a
-  point in time ("as of July 2", "at that time"). A date that only identifies a record ("a blog
-  published on July 24", "the July 27 entry") is not as_of: put it in focus instead. Dates
-  about LA 2028 without a year are in 2028.
-
-Tools:
-{tools}
-
-Use athlete_medals for "which events did ATHLETE win" (colour gold, year if given); for several
-athletes put all names in athlete separated by ";". Use event_winners with colour bronze (or
-silver) for who took that medal in one event, and also to count the medals of one event ("how
-many bronzes were awarded"): event_fact never counts medals. For search_text set mention to a literal name or
-word likely to appear in the text ("newsletter", "operations log"), not a paraphrase.
-Use source_records for LA 2028 questions about scoreboards, juries, schedules, registrations,
-bulletins, news posts, blogs or what is confirmed, provisional or claimed. Use explain_event for
-"why" or "how" questions answered by an event article's text, with mention set to a person the
-question names. Use search_text when the answer must be found in other articles (a film with no
-article of its own, a fact mentioned only in passing).
-
-Sports: {sports}
-Games in the corpus: {games}
-"""
+_GUIDE = (
+    "You plan how to answer a question about an Olympic, film and politics corpus stored in a graph. Pick the one tool that answers it and fill its arguments; never answer yourself. Set every argument the tool does not use to null.\n"
+    "Arguments:\n"
+    "- sport: exactly one of the sports listed below (Olympic events are filed under these names: a mountain bike race is Cycling, a figure-skating pair event is Figure skating).\n"
+    "- season: Summer or Winter. year: a single Games year; years: several Games years asked about. Host cities name Games: Paris 2024, Tokyo 2020, LA 2028 (Summer), Milano Cortina 2026 (Winter).\n"
+    "- games_after / games_before: for the Games held immediately after/before a year (or a host city's Games). Never work out that edition's year yourself: the graph knows which Games exist, so set games_after/games_before and leave year and years null.\n"
+    "- gender: men, women or mixed, only when the question itself says so (men's, women's, mixed, boys, girls). Never infer it from the sport or the event: the graph knows each event's gender.\n"
+    '- event: the event as the question names it, with its gender and every number ("women\'s 10 metre air pistol", "men\'s +100 kg", "men\'s 4 x 400 metres relay"). Keep the question\'s words and add none, except to give a common name its programme name (a marathon swim is the 10 kilometre): the graph\'s event names are matched against it.\n'
+    "- noc: three-letter Olympic nation code (Japan JPN, Netherlands NED, Germany GER).\n"
+    '- colour: gold, silver, bronze, or any (all medals). "won", "titles", "champions" mean gold.\n'
+    "- attribute: nations or competitors (for counts), venue or dates (for event_fact).\n"
+    "- extreme: most or fewest. individual_only: true unless team results are asked for.\n"
+    '- film_filter: {field: year|budget|gross|gross_to_budget, op, value}; "grossed less than twice its budget" is gross_to_budget < 2. answer_shape: single when one item is asked for.\n'
+    '- paths: for succession, one list per person asked for, each step predecessor or successor, walked from the named person ("whom had that predecessor succeeded" is [predecessor, predecessor]).\n'
+    "- focus: a few words saying what is asked (cause, venue change, confirmed result).\n"
+    "- mention: a name or term to search for in article text (a person, a film).\n"
+    '- as_of: YYYY-MM-DD (and HH:MM if given) only when the question asks what was true at or by a point in time ("as of July 2", "at that time"). A date that only identifies a record ("a blog published on July 24", "the July 27 entry") is not as_of: put it in focus. Dates about LA 2028 without a year are in 2028.\n'
+    "Tools:\n"
+    "{tools}\n"
+    'Use athlete_medals for "which events did ATHLETE win" (colour gold, year if given); for several athletes put all names in athlete separated by ";". Use event_winners with colour bronze (or silver) for who took that medal in one event, and also to count the medals of one event ("how many bronzes were awarded"): event_fact never counts medals. For search_text set mention to a literal name or word likely to appear in the text ("newsletter", "operations log"), not a paraphrase. Use source_records for LA 2028 questions about scoreboards, juries, schedules, registrations, bulletins, news posts, blogs or what is confirmed, provisional or claimed. Use explain_event for "why" or "how" questions answered by an event article\'s text, with mention set to a person the question names. Use search_text when the answer must be found in other articles (a film with no article of its own, a fact mentioned only in passing).\n'
+    "Sports: {sports}\n"
+    "Games in the corpus: {games}"
+)
 
 _EXAMPLES: Sequence[tuple[str, str, dict[str, object]]] = (
     (
@@ -222,7 +194,8 @@ def example_messages() -> list[dict[str, str]]:
     messages: list[dict[str, str]] = []
     for question, tool, args in _EXAMPLES:
         messages.append({"role": "user", "content": question})
-        messages.append({"role": "assistant", "content": json.dumps({"tool": tool, "args": args})})
+        plan = json.dumps({"tool": tool, "args": args}, separators=(",", ":"))
+        messages.append({"role": "assistant", "content": plan})
     return messages
 
 
